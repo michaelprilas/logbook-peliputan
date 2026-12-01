@@ -3,6 +3,7 @@ import pkpLogo from './assets/logo-pkp.svg';
 import initialActivities from './data/activities.json';
 import initialNews from './data/news.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
+import CoverageMap from './components/CoverageMap';
 import {
   Search,
   Calendar,
@@ -1936,7 +1937,7 @@ export default function App() {
               
               {/* Left (8 cols): iFraldas Monthly Bar Chart */}
               <div 
-                className="lg:col-span-8 invo-card p-5 sm:p-6 flex flex-col justify-between"
+                className="lg:col-span-8 invo-card p-5 sm:p-6 flex flex-col justify-between min-w-0"
                 onMouseLeave={() => setHoveredMonth(null)}
               >
                 
@@ -1967,8 +1968,8 @@ export default function App() {
                 </div>
 
                 {/* Harmonious Bar Chart */}
-                <div className="pt-6 pb-1">
-                  <div className="flex items-end justify-between gap-1.5 sm:gap-3 h-48 border-b border-[#e2e8f0] px-1 pb-2">
+                <div className="pt-6 pb-1 flex-1 flex flex-col">
+                  <div className="flex items-end justify-between gap-1.5 sm:gap-3 h-48 lg:h-auto lg:flex-1 lg:min-h-[12rem] border-b border-[#e2e8f0] px-1 pb-2">
                     {activeMonths.map((month, mIdx) => {
                       const barColors = [['#2563eb','#60a5fa']];
                       const [barFrom, barTo] = barColors[mIdx % barColors.length];
@@ -2035,70 +2036,8 @@ export default function App() {
 
               </div>
 
-              {/* Right (4 cols): iFraldas Deep Slate Card (#1e293b) */}
-              <div className="lg:col-span-4 bg-[#0f172a] relative overflow-hidden text-white rounded-[20px] p-5 sm:p-6 flex flex-col justify-between shadow-[0_16px_32px_-18px_rgba(15,23,42,0.6)]">
-                <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/5" aria-hidden="true" />
-                <div className="absolute -left-8 bottom-10 w-24 h-24 rounded-full bg-white/5" aria-hidden="true" />
-                <div className="relative">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/10 text-[#93c5fd] px-2.5 py-0.5 rounded-full mb-3">
-                    <Sparkles className="w-3 h-3" aria-hidden="true" /> Resmi 2026
-                  </span>
-
-                  <h3 className="font-extrabold text-lg sm:text-xl text-white leading-tight mb-2">
-                    Basis Data Peliputan Pimpinan PKP
-                  </h3>
-
-                  <p className="text-xs text-[#cbd5e1] leading-relaxed">
-                    Seluruh agenda kementerian, liputan pers, rilis berita resmi, serta penugasan personil terdata secara terstruktur.
-                  </p>
-                </div>
-
-                {/* 3 Summary Numbers filling the center cleanly */}
-                <div className="relative grid grid-cols-3 gap-2 my-5 p-3 bg-white/5 rounded-2xl text-center">
-                  <div>
-                    <div className="text-2xl font-heading font-black text-white">{activities.length}</div>
-                    <div className="text-[11px] text-[#cbd5e1] font-semibold">Kegiatan</div>
-                  </div>
-                  <div className="border-x border-white/10">
-                    <div className="text-2xl font-heading font-black text-[#fcd34d]">{totalBerita}</div>
-                    <div className="text-[11px] text-[#cbd5e1] font-semibold">Berita</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-heading font-black text-[#93c5fd]">{totalVideo}</div>
-                    <div className="text-[11px] text-[#cbd5e1] font-semibold">Video</div>
-                  </div>
-                </div>
-
-                <div className="relative space-y-2 pt-2">
-                  <a
-                    href="https://docs.google.com/spreadsheets/d/16Q_Mrbs2oHPMv-xcCaB9zJ5_JMjAfr9F/edit?usp=sharing&ouid=110437050343134361164&rtpof=true&sd=true"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full h-10 bg-[#2563eb] hover:bg-[#1d4ed8] text-white rounded-full text-sm inline-flex items-center justify-center gap-1.5 transition-all font-extrabold"
-                  >
-                    <span>Buka Google Sheet</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={exportCSV}
-                    className="w-full h-10 border border-white/20 text-white hover:bg-white/10 rounded-full text-sm inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer font-bold"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Ekspor Data CSV</span>
-                  </button>
-                </div>
-
-              </div>
-
-            </div>
-
-            {/* ROW 3: KEGIATAN PELIPUTAN TERBARU & PETUGAS TERAKTIF */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              
-              {/* Left: Kegiatan Peliputan Terbaru */}
-              <div className="invo-card p-5">
+              {/* Right: Kegiatan Peliputan Terbaru */}
+              <div className="lg:col-span-4 invo-card p-5 flex flex-col min-w-0">
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#e2e8f0]">
                   <h4 className="font-heading font-extrabold text-[#0f172a] text-sm sm:text-base">
                     Kegiatan Peliputan Terbaru
@@ -2113,7 +2052,7 @@ export default function App() {
                 </div>
 
                 <div className="divide-y divide-[#f1f5f9]">
-                  {recentActivities.map(item => (
+                  {recentActivities.slice(0, 6).map(item => (
                     <div
                       key={item.id}
                       role="button"
@@ -2135,13 +2074,13 @@ export default function App() {
                           <p className="font-bold text-[#0f172a] text-xs sm:text-sm line-clamp-1 group-hover:text-[#64748b] transition-colors">
                             {item.kegiatan}
                           </p>
-                          <div className="flex items-center gap-2 text-[10px] text-[#64748b] mt-0.5 font-medium">
-                            <span className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748b] mt-0.5 font-medium min-w-0">
+                            <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
                               <Calendar className="w-3 h-3 text-[#64748b]" />
                               {item.tanggal_formatted || item.tanggal}
                             </span>
-                            <span>•</span>
-                            <span className="truncate max-w-[180px]">{item.lokasi || '-'}</span>
+                            <span className="shrink-0">•</span>
+                            <span className="truncate min-w-0">{item.kota || item.lokasi || '-'}</span>
                           </div>
                         </div>
                       </div>
@@ -2165,54 +2104,17 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right: Petugas Teraktif */}
-              <div className="invo-card p-5">
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#e2e8f0]">
-                  <h4 className="font-heading font-extrabold text-[#0f172a] text-sm sm:text-base">
-                    Personil Teraktif
-                  </h4>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentMenu('tim')}
-                    className="text-xs font-bold text-[#64748b] hover:underline cursor-pointer"
-                  >
-                    Lihat Semua ({officerStats.length}) →
-                  </button>
-                </div>
+            </div>
 
-                <div className="divide-y divide-[#f1f5f9]">
-                  {officerStats.slice(0, 5).map((officer, index) => (
-                    <div
-                      key={officer.name}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        setSelectedOfficers([officer.name]);
-                        setCurrentMenu('rekapitulasi');
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setSelectedOfficers([officer.name]);
-                          setCurrentMenu('rekapitulasi');
-                        }
-                      }}
-                      className="py-2.5 px-2 hover:bg-[#ffffff] rounded-2xl transition-colors cursor-pointer group flex items-center justify-between"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="w-6 h-6 rounded-full bg-[#f1f5f9] text-[#64748b] border border-[#e2e8f0] font-bold flex items-center justify-center text-xs">
-                          {index + 1}
-                        </span>
-                        <span className="font-bold text-[#0f172a] text-xs sm:text-sm group-hover:text-[#64748b] transition-colors">
-                          {officer.name}
-                        </span>
-                      </div>
-                      <span className="text-xs font-semibold text-[#64748b] bg-[#f1f5f9] rounded-full px-2.5 py-0.5">
-                        {officer.count} kegiatan
-                      </span>
-                    </div>
-                  ))}
-                </div>
+            {/* ROW 3: PETA SEBARAN (FULL WIDTH) */}
+            <div>
+              {/* Right: Peta sebaran liputan */}
+              <div className="min-w-0">
+                <CoverageMap
+                  activities={activities}
+                  onOpenActivity={(item) => setSelectedDetailItem(item)}
+                  onOpenProvince={(prov) => { setSelectedProvince(prov); navigateMenu('rekapitulasi'); }}
+                />
               </div>
 
             </div>
