@@ -34,6 +34,8 @@ export default defineConfig({
 
             // Execute Python sync script
             await execPromise('python3', [scriptPath]);
+            // Also refresh Majalah GRYA reader counts (non-fatal)
+            await execPromise('python3', [path.resolve(__dirname, 'scripts/sync_grya.py')]).catch(() => {});
 
             // Read fresh data
             const rawData = fs.readFileSync(jsonPath, 'utf8');
@@ -75,6 +77,8 @@ export default defineConfig({
 
             // Execute Python sync script
             await execPromise('python3', [scriptPath]);
+            // Also refresh Majalah GRYA reader counts (non-fatal)
+            await execPromise('python3', [path.resolve(__dirname, 'scripts/sync_grya.py')]).catch(() => {});
 
             // Read fresh data
             const rawData = fs.readFileSync(jsonPath, 'utf8');

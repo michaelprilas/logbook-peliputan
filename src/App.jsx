@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, startTransiti
 import pkpLogo from './assets/logo-pkp.svg';
 import initialActivities from './data/activities.json';
 import initialNews from './data/news.json';
+import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
 import {
@@ -45,7 +46,8 @@ import {
   TrendingUp,
   Flame,
   BookOpen,
-  Share2
+  Share2,
+  Image as ImageIcon
 } from 'lucide-react';
 
 const MONTH_ORDER = [
@@ -86,6 +88,24 @@ const formatLongDate = (iso) => {
 };
 
 const DEFAULT_REKAP_SORT = { field: 'nomor', direction: 'desc' };
+
+// Pages in the "Lainnya" menu that are still being built (under maintenance)
+const MAINTENANCE_PAGES = [
+  { id: 'laporan', title: 'Laporan Pimpinan', desc: 'Format rekap untuk pimpinan', icon: FileText,
+    heading: 'Modul Laporan Berkala Pimpinan', body: 'Fitur format laporan berkala resmi untuk pimpinan sedang disiapkan.' },
+  { id: 'webbanner', title: 'Webbanner & Infografis', desc: 'Arsip desain banner web dan infografis', icon: ImageIcon,
+    heading: 'Webbanner & Infografis', body: 'Galeri arsip webbanner dan infografis Biro Komunikasi Publik sedang disiapkan.' },
+  { id: 'grya', title: 'Majalah GRYA', desc: 'Edisi majalah dari pkp.go.id', icon: BookOpen, ready: true },
+];
+const MAINTENANCE_IDS = MAINTENANCE_PAGES.filter(m => !m.ready).map(m => m.id);
+
+const formatSyncTime = (iso) => {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  const wib = new Date(d.getTime() + (7 * 60 + d.getTimezoneOffset()) * 60000);
+  return `${wib.getDate()} ${MONTH_ORDER[wib.getMonth()]} ${wib.getFullYear()}, ${String(wib.getHours()).padStart(2, '0')}.${String(wib.getMinutes()).padStart(2, '0')} WIB`;
+};
 
 // Split article text into readable paragraphs. Uses line breaks when present;
 // otherwise groups sentences (~3 per paragraph) for text scraped as one block.
@@ -974,7 +994,7 @@ export default function App() {
   }, [monthCounts]);
 
   return (
-    <div className="min-h-screen text-slate-800 flex flex-col font-sans antialiased overflow-x-clip pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="min-h-screen text-slate-800 flex flex-col font-sans antialiased overflow-x-clip pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
       
       {/* Floating Live Sync Notification Toast */}
       {syncToast && (
@@ -1019,7 +1039,7 @@ export default function App() {
               </div>
             </button>
 
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden lg:flex items-center gap-2">
               <span className="hidden lg:inline-flex items-center px-2.5 py-0.5 text-xs font-bold text-[#2563eb] bg-[#dbeafe] rounded-full">
                 {activities.length} kegiatan
               </span>
@@ -1044,7 +1064,7 @@ export default function App() {
 
           {/* Primary Navigation — desktop tabs (mobile uses bottom tab bar) */}
           <div className="flex items-center gap-2 shrink-0">
-            <nav aria-label="Navigasi utama" className="hidden md:flex items-center bg-[#f1f5f9] border border-[#e2e8f0] p-1 rounded-full">
+            <nav aria-label="Navigasi utama" className="hidden lg:flex items-center bg-[#f1f5f9] border border-[#e2e8f0] p-1 rounded-full">
               {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
                 const active = currentMenu === id;
                 return (
@@ -1072,7 +1092,7 @@ export default function App() {
               onClick={() => triggerLiveSync(true)}
               disabled={isSyncing}
               aria-label={`Sinkronkan data Google Sheet${lastSyncTime ? ` (terakhir ${lastSyncTime})` : ''}`}
-              className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#e2e8f0] text-[#475569] bg-white"
+              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#e2e8f0] text-[#475569] bg-white"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
@@ -1085,36 +1105,44 @@ export default function App() {
                 aria-haspopup="menu"
                 aria-expanded={isDropdownOpen}
                 aria-label="Menu lainnya"
-                className={`inline-flex items-center justify-center gap-1.5 h-10 md:h-auto w-10 md:w-auto md:px-3.5 md:py-2 text-xs font-bold rounded-full border select-none whitespace-nowrap transition-colors cursor-pointer ${
-                  currentMenu === 'laporan' || isDropdownOpen
+                className={`inline-flex items-center justify-center gap-1.5 h-10 lg:h-auto w-10 lg:w-auto lg:px-3.5 lg:py-2 text-xs font-bold rounded-full border select-none whitespace-nowrap transition-colors cursor-pointer ${
+                  MAINTENANCE_PAGES.some(m => m.id === currentMenu) || isDropdownOpen
                     ? 'bg-[#dbeafe] text-[#1e40af] border-[#93c5fd]'
                     : 'bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a] hover:border-[#cbd5e1]'
                 }`}
               >
-                <Layers className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden md:inline">Lainnya</span>
-                <ChevronDown className={`hidden md:block w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                <Layers className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden lg:inline">Lainnya</span>
+                <ChevronDown className={`hidden lg:block w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
 
               {isDropdownOpen && (
                 <div role="menu" className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-lg border border-[#e2e8f0] p-1.5 z-50 popover-motion origin-top-right">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => navigateMenu('laporan')}
-                    className="w-full px-3 py-2.5 rounded-xl text-left text-xs flex items-center justify-between cursor-pointer hover:bg-[#f1f5f9] transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Wrench className="w-4 h-4 shrink-0 text-[#B88600]" aria-hidden="true" />
-                      <div>
-                        <div className="flex items-center gap-1.5 font-bold text-[#0f172a]">
-                          <span>Laporan Pimpinan</span>
-                          <span className="text-[10px] font-bold bg-[#FFFBF0] border border-[#FFE49C] text-[#8a6500] px-1.5 rounded-full">Segera</span>
+                  <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                    Modul lainnya
+                  </div>
+                  {MAINTENANCE_PAGES.map(({ id, title, desc, icon: Icon, ready }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => navigateMenu(id)}
+                      className={`w-full px-3 py-2.5 rounded-xl text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                        currentMenu === id ? 'bg-[#eff6ff]' : 'hover:bg-[#f1f5f9]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon className="w-4 h-4 shrink-0 text-[#2563eb]" aria-hidden="true" />
+                        <div>
+                          <div className="flex items-center gap-1.5 font-bold text-[#0f172a]">
+                            <span>{title}</span>
+                            {!ready && <span className="text-[10px] font-bold bg-[#fef3c7] text-[#92400e] px-1.5 rounded-full">Segera</span>}
+                          </div>
+                          <div className="text-[11px] text-[#64748b]">{desc}</div>
                         </div>
-                        <div className="text-[11px] text-[#64748b]">Format rekap untuk pimpinan</div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  ))}
 
                   <div className="my-1 border-t border-[#e2e8f0]" />
                   <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
@@ -3210,33 +3238,115 @@ export default function App() {
         {/* ======================================================== */}
         {/* VIEW 5: LAPORAN (UNDER MAINTENANCE)                      */}
         {/* ======================================================== */}
-        {currentMenu === 'laporan' && (
-          <div className="max-w-2xl mx-auto py-8 page-transition">
-            <div className="invo-card p-6 sm:p-10 text-center rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
-              <div className="w-14 h-14 bg-[#FFFBF0] text-[#EFB100] border border-[#fcdbb8] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-xs">
-                <Wrench className="w-7 h-7" />
+        {MAINTENANCE_IDS.includes(currentMenu) && (() => {
+          const page = MAINTENANCE_PAGES.find(m => m.id === currentMenu);
+          const Icon = page.icon;
+          return (
+            <div className="max-w-2xl mx-auto py-8 page-transition">
+              <div className="invo-card p-6 sm:p-10 text-center">
+                <div className="w-16 h-16 bg-[#eff6ff] text-[#2563eb] rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <Icon className="w-8 h-8" aria-hidden="true" />
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 bg-[#fef3c7] text-[#92400e] rounded-full mb-3">
+                  <Wrench className="w-3.5 h-3.5" aria-hidden="true" /> Dalam pengembangan
+                </span>
+                <h3 className="text-xl sm:text-2xl font-black text-[#0f172a]">{page.heading}</h3>
+                <p className="text-sm text-[#64748b] mt-2 max-w-sm mx-auto leading-relaxed">{page.body}</p>
+                <button
+                  type="button"
+                  onClick={goBack}
+                  className="mt-6 px-5 py-2.5 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                  <span>Kembali</span>
+                </button>
               </div>
-              <span className="inline-block font-sans text-xs font-bold px-3 py-1 border border-[#fcdbb8] bg-[#FFFBF0] text-[#B88600] rounded-full mb-3">
-                Sedang Disiapkan
-              </span>
-              <h3 className="text-xl font-heading font-black text-[#0f172a]">
-                Modul Laporan Berkala Pimpinan
-              </h3>
-              <p className="text-xs text-[#64748b] mt-2 max-w-sm mx-auto leading-relaxed font-sans">
-                Fitur format laporan berkala resmi periodik untuk pimpinan sedang diintegrasikan.
-              </p>
-
-              <button
-                type="button"
-                onClick={goBack}
-                className="mt-6 px-5 py-2.5 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-sans text-xs font-bold shadow-xs hover:shadow transition-all inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Kembali</span>
-              </button>
             </div>
-          </div>
-        )}
+          );
+        })()}
+
+        {/* ======================================================== */}
+        {/* VIEW 7: MAJALAH GRYA                                      */}
+        {/* ======================================================== */}
+        {currentMenu === 'grya' && (() => {
+          const editions = gryaData.edisi || [];
+          return (
+            <div className="space-y-4 page-transition">
+              <div className="invo-card p-5 sm:p-6">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
+                    <p className="text-xs sm:text-sm text-[#64748b] mt-0.5">Majalah resmi Kementerian PKP, dibaca online di pkp.go.id</p>
+                  </div>
+                  <a
+                    href={gryaData.sumber}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="self-start md:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#e2e8f0] text-sm font-bold text-[#0f172a] hover:bg-[#f1f5f9] transition-colors"
+                  >
+                    Buka di pkp.go.id <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                  </a>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-4">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-sm font-bold">
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    {editions.length} edisi
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold">
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    Diperbarui: {formatSyncTime(gryaData.disinkron)}
+                  </span>
+                </div>
+              </div>
+
+              {editions.length === 0 ? (
+                <div className="invo-card p-10 text-center text-sm text-[#64748b]">Belum ada edisi yang tersinkron.</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {editions.map(ed => {
+                    return (
+                      <div key={ed.link} className="invo-card invo-card-hover overflow-hidden flex flex-col">
+                        <a
+                          href={ed.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block bg-[#f1f5f9] aspect-[3/4] overflow-hidden group"
+                          aria-label={`Baca ${ed.judul} di pkp.go.id`}
+                        >
+                          {ed.sampul ? (
+                            <img
+                              src={ed.sampul}
+                              alt={`Sampul ${ed.judul}`}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center"><BookOpen className="w-12 h-12 text-[#cbd5e1]" /></div>
+                          )}
+                        </a>
+                        <div className="p-5 flex flex-col gap-3 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#dbeafe] text-[#1e40af]">Edisi {ed.edisi ? ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][ed.edisi] || ed.edisi : '-'}</span>
+                            <span className="text-xs font-semibold text-[#64748b]">{ed.tahun}</span>
+                          </div>
+                          <h3 className="text-2xl font-black text-[#0f172a] leading-tight">{ed.judul}</h3>
+                          <a
+                            href={ed.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-auto inline-flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-bold transition-colors"
+                          >
+                            Baca online <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ======================================================== */}
         {/* VIEW 6: BERITA (KLIPING & RILIS PERS RESMI)              */}
@@ -4028,7 +4138,7 @@ export default function App() {
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Navigasi utama"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 border-t border-[#e2e8f0] pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 border-t border-[#e2e8f0] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map(({ id, short, icon: Icon }) => {

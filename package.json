@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "predeploy": "vite build && touch dist/.nojekyll && cp dist/index.html dist/404.html",
+    "predeploy": "python3 scripts/sync_grya.py && vite build && touch dist/.nojekyll && cp dist/index.html dist/404.html",
     "deploy": "gh-pages -d dist --dotfiles",
-    "sync": "python3 scripts/sync_sheet.py"
+    "sync": "python3 scripts/sync_sheet.py && python3 scripts/sync_grya.py",
+    "sync:grya": "python3 scripts/sync_grya.py"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
