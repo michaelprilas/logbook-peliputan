@@ -3285,7 +3285,13 @@ export default function App() {
                       <span>Kembali</span>
                     </button>
                     <div>
-                      <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-xs font-bold">
+                          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                          {editions.length} edisi
+                        </span>
+                      </div>
                       <p className="text-xs sm:text-sm text-[#64748b] mt-0.5">Majalah resmi Kementerian PKP, dibaca online di pkp.go.id</p>
                     </div>
                   </div>
@@ -3297,12 +3303,6 @@ export default function App() {
                   >
                     Buka di pkp.go.id <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                   </a>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 mt-4">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-sm font-bold">
-                    <BookOpen className="w-4 h-4" aria-hidden="true" />
-                    {editions.length} edisi
-                  </span>
                 </div>
               </div>
 
