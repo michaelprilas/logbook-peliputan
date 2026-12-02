@@ -3274,9 +3274,20 @@ export default function App() {
             <div className="space-y-4 page-transition">
               <div className="invo-card p-5 sm:p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
-                    <p className="text-xs sm:text-sm text-[#64748b] mt-0.5">Majalah resmi Kementerian PKP, dibaca online di pkp.go.id</p>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={goBack}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#475569] bg-[#f1f5f9] hover:bg-[#e2e8f0] rounded-full border border-[#cbd5e1] transition-colors cursor-pointer select-none shrink-0"
+                      title="Kembali"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Kembali</span>
+                    </button>
+                    <div>
+                      <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
+                      <p className="text-xs sm:text-sm text-[#64748b] mt-0.5">Majalah resmi Kementerian PKP, dibaca online di pkp.go.id</p>
+                    </div>
                   </div>
                   <a
                     href={gryaData.sumber}
@@ -3291,10 +3302,6 @@ export default function App() {
                   <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-sm font-bold">
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
                     {editions.length} edisi
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-semibold">
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    Diperbarui: {formatSyncTime(gryaData.disinkron)}
                   </span>
                 </div>
               </div>
