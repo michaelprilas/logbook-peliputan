@@ -1,13 +1,13 @@
 {
   "sumber": "https://pkp.go.id/produk/majalah-grya",
-  "disinkron": "2026-12-02T14:57:12+07:00",
+  "disinkron": "2026-12-10T19:28:17+07:00",
   "edisi": [
     {
       "edisi": 1,
       "judul": "Majalah GRYA Edisi I",
       "judul_asli": "Majalah GRYA KEMENTERIAN PKP Edisi Ke-1",
       "tahun": "2026",
-      "pembaca": 712,
+      "pembaca": 745,
       "sampul": "https://pkp.go.id/s3/website-perumahan/prod-storage/perumahan/produk/majalah-grya-kementerian-pkp-edisi-ke-1/thumb-cover-01kvs0mwqvsrxncb154pdjw0eb.webp",
       "link": "https://pkp.go.id/produk/view/01kt37n38z59fvh0p8vb0w9h6y"
     },
@@ -16,7 +16,7 @@
       "judul": "Majalah GRYA Edisi II",
       "judul_asli": "Majalah GRYA KEMENTERIAN PKP Edisi Ke-II",
       "tahun": "2026",
-      "pembaca": 262,
+      "pembaca": 299,
       "sampul": "https://pkp.go.id/s3/website-perumahan/prod-storage/perumahan/produk/majalah-grya-kementerian-pkp-edisi-ke-ii/thumb-cover-01m663465939vdzjf6d231gmtc.webp",
       "link": "https://pkp.go.id/produk/view/01m6634658t9m0yfheep4wr7sd"
     }

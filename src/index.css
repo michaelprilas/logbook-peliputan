@@ -233,12 +233,16 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
 
 /* Desktop nav segments: wide enough for icon + label */
 .glass-nav {
-  --lg-tab-width: 92px;
+  --lg-tab-width: 96px;
 }
 @media (min-width: 1280px) {
   .glass-nav {
-    --lg-tab-width: 112px;
+    --lg-tab-width: 104px;
   }
+}
+.glass-nav .lg-tab-text {
+  width: 100%;
+  text-align: center;
 }
 
 /* Mobile tab bar: 5 tabs that always fit the screen width */

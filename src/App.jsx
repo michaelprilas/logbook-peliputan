@@ -109,14 +109,9 @@ const DesktopNav = React.memo(function DesktopNav({ current, onNavigate }) {
       className="glass-nav"
       value={sel}
       onValueChange={change}
-      items={NAV_ITEMS.map(({ id, label, icon: Icon }) => ({
+      items={NAV_ITEMS.map(({ id, label }) => ({
         value: id,
-        label: (
-          <span className="inline-flex items-center gap-1.5 px-1.5 text-[13px] font-bold whitespace-nowrap">
-            <Icon className="hidden xl:block w-4 h-4 shrink-0" aria-hidden="true" />
-            {label}
-          </span>
-        ),
+        label: <span className="block w-full text-center text-[13px] font-bold whitespace-nowrap">{label}</span>,
       }))}
     />
   );
