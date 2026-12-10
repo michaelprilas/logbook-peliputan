@@ -5,7 +5,7 @@ import initialNews from './data/news.json';
 import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
-import { SegmentedControl, TabBar } from 'glisse';
+import { SegmentedControl, TabBar, Menu } from 'glisse';
 import {
   Search,
   Calendar,
@@ -1151,81 +1151,36 @@ export default function App() {
               <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
 
-            {/* "Lainnya" dropdown: secondary pages & external databases */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                type="button"
-                onClick={() => setIsDropdownOpen(prev => !prev)}
-                aria-haspopup="menu"
-                aria-expanded={isDropdownOpen}
-                aria-label="Menu lainnya"
-                className={`inline-flex items-center justify-center gap-1.5 h-10 lg:h-auto w-10 lg:w-auto lg:px-3.5 lg:py-2 text-xs font-bold rounded-full border select-none whitespace-nowrap transition-colors cursor-pointer ${
-                  MAINTENANCE_PAGES.some(m => m.id === currentMenu) || isDropdownOpen
-                    ? 'bg-[#dbeafe] text-[#1e40af] border-[#93c5fd]'
-                    : 'bg-white text-[#475569] border-[#e2e8f0] hover:text-[#0f172a] hover:border-[#cbd5e1]'
-                }`}
-              >
-                <Layers className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden lg:inline">Lainnya</span>
-                <ChevronDown className={`hidden lg:block w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-              </button>
-
-              {isDropdownOpen && (
-                <div role="menu" className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-lg border border-[#e2e8f0] p-1.5 z-50 popover-motion origin-top-right">
-                  <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                    Modul lainnya
-                  </div>
-                  {MAINTENANCE_PAGES.map(({ id, title, desc, icon: Icon, ready }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => navigateMenu(id)}
-                      className={`w-full px-3 py-2.5 rounded-xl text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
-                        currentMenu === id ? 'bg-[#eff6ff]' : 'hover:bg-[#f1f5f9]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Icon className="w-4 h-4 shrink-0 text-[#2563eb]" aria-hidden="true" />
-                        <div>
-                          <div className="flex items-center gap-1.5 font-bold text-[#0f172a]">
-                            <span>{title}</span>
-                            {!ready && <span className="text-[10px] font-bold bg-[#fef3c7] text-[#92400e] px-1.5 rounded-full">Segera</span>}
-                          </div>
-                          <div className="text-[11px] text-[#64748b]">{desc}</div>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-
-                  <div className="my-1 border-t border-[#e2e8f0]" />
-                  <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                    Sumber data
-                  </div>
-
-                  {EXTERNAL_LINKS.map(({ href, title, desc, icon: Icon, color }) => (
-                    <a
-                      key={href}
-                      role="menuitem"
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setIsDropdownOpen(false)}
-                      className="w-full px-3 py-2.5 rounded-xl text-left text-xs flex items-center justify-between text-[#0f172a] hover:bg-[#f1f5f9] transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Icon className="w-4 h-4 shrink-0" style={{ color }} aria-hidden="true" />
-                        <div>
-                          <div className="font-bold">{title}</div>
-                          <div className="text-[11px] text-[#64748b]">{desc}</div>
-                        </div>
-                      </div>
-                      <ArrowUpRight className="w-4 h-4 text-[#64748b] shrink-0" aria-hidden="true" />
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
+            {/* "Lainnya" menu (glisse Liquid Glass): secondary pages & external databases */}
+            <Menu
+              aria-label="Menu lainnya"
+              align="end"
+              className="glass-more"
+              icon={<Layers className="w-[18px] h-[18px]" aria-hidden="true" />}
+              items={[
+                ...MAINTENANCE_PAGES.map(({ id, title, icon: Icon, ready }) => ({
+                  label: ready ? title : (
+                    <span className="inline-flex items-center gap-2">
+                      {title}
+                      <span className="text-[10px] font-bold bg-[#fef3c7] text-[#92400e] px-1.5 rounded-full">Segera</span>
+                    </span>
+                  ),
+                  icon: <Icon aria-hidden="true" />,
+                  onSelect: () => navigateMenu(id),
+                })),
+                'separator',
+                ...EXTERNAL_LINKS.map(({ href, title, icon: Icon }) => ({
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      {title}
+                      <ArrowUpRight className="w-3.5 h-3.5 opacity-50" aria-hidden="true" />
+                    </span>
+                  ),
+                  icon: <Icon aria-hidden="true" />,
+                  onSelect: () => window.open(href, '_blank', 'noopener,noreferrer'),
+                })),
+              ]}
+            />
           </div>
         </div>
       </header>

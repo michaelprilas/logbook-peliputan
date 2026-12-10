@@ -250,3 +250,15 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
 .lg-tab-bar.glass-tabbar[data-icons] {
   --lg-tab-width: min(76px, calc((100vw - 40px) / 5));
 }
+
+/* "Lainnya" menu: wide enough for one-line labels */
+.glass-more .lg-menu-card {
+  width: min(264px, calc(100vw - 24px));
+}
+.glass-more .lg-menu-item {
+  white-space: nowrap;
+}
+.glass-more .lg-menu-surface.lg-glass {
+  --lg-blur: 28px;
+  background-color: rgba(255, 255, 255, 0.86);
+}
