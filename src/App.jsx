@@ -5,6 +5,7 @@ import initialNews from './data/news.json';
 import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
+import { SegmentedControl, TabBar } from 'glisse';
 import {
   Search,
   Calendar,
@@ -88,6 +89,54 @@ const formatLongDate = (iso) => {
 };
 
 const DEFAULT_REKAP_SORT = { field: 'nomor', direction: 'desc' };
+
+// Navigation controls live in their own small components so that moving the
+// glass thumb only re-renders the control, not the whole app.
+const navValueFor = (menu) => (NAV_ITEMS.some(n => n.id === menu) ? menu : null);
+
+const useNavSelection = (current, onNavigate) => {
+  const [sel, setSel] = useState(navValueFor(current));
+  useEffect(() => { setSel(navValueFor(current)); }, [current]);
+  const change = useCallback((id) => { setSel(id); onNavigate(id); }, [onNavigate]);
+  return [sel, change];
+};
+
+const DesktopNav = React.memo(function DesktopNav({ current, onNavigate }) {
+  const [sel, change] = useNavSelection(current, onNavigate);
+  return (
+    <SegmentedControl
+      size="lg"
+      className="glass-nav"
+      value={sel}
+      onValueChange={change}
+      items={NAV_ITEMS.map(({ id, label, icon: Icon }) => ({
+        value: id,
+        label: (
+          <span className="inline-flex items-center gap-1.5 px-1.5 text-[13px] font-bold whitespace-nowrap">
+            <Icon className="hidden xl:block w-4 h-4 shrink-0" aria-hidden="true" />
+            {label}
+          </span>
+        ),
+      }))}
+    />
+  );
+});
+
+const MobileTabBar = React.memo(function MobileTabBar({ current, onNavigate }) {
+  const [sel, change] = useNavSelection(current, onNavigate);
+  return (
+    <TabBar
+      className="glass-tabbar"
+      value={sel}
+      onValueChange={change}
+      items={NAV_ITEMS.map(({ id, short, icon: Icon }) => ({
+        value: id,
+        label: short,
+        icon: <Icon className="w-5 h-5" aria-hidden="true" />,
+      }))}
+    />
+  );
+});
 
 // Pages in the "Lainnya" menu that are still being built (under maintenance)
 const MAINTENANCE_PAGES = [
@@ -329,6 +378,11 @@ export default function App() {
   }, [currentMenu]);
 
   // Navigate menu helper that immediately closes dropdown and transitions page non-blockingly
+  const mainRef = useRef(null);
+  const navTimerRef = useRef(null);
+  const navigateRef = useRef(null);
+  const onNavigate = useCallback((menu) => navigateRef.current?.(menu), []);
+
   const navigateMenu = (menu) => {
     setIsDropdownOpen(false);
     setIsMonthPickerOpen(false);
@@ -338,12 +392,20 @@ export default function App() {
     setIsOfficerPickerOpen(false);
     setIsNewsSortPickerOpen(false);
     setIsCalendarMonthPickerOpen(false);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    setMenuHistory(prev => (prev[prev.length - 1] === menu ? prev : [...prev, menu]));
-    startTransition(() => {
+    clearTimeout(navTimerRef.current);
+    const main = mainRef.current;
+    if (main) main.style.opacity = '0';
+    // Let the glass thumb move first; render the (heavier) next page once it has settled
+    navTimerRef.current = setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      setMenuHistory(prev => (prev[prev.length - 1] === menu ? prev : [...prev, menu]));
       setCurrentMenu(menu);
-    });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (mainRef.current) mainRef.current.style.opacity = '1';
+      }));
+    }, 200);
   };
+  navigateRef.current = navigateMenu;
 
   // Functional Back Handler
   const goBack = useCallback(() => {
@@ -761,6 +823,21 @@ export default function App() {
     });
   }, [rekapResults, rekapSort]);
 
+  // Render the Rekap table in chunks so opening it never freezes the page
+  const REKAP_CHUNK = 60;
+  const [rekapVisible, setRekapVisible] = useState(REKAP_CHUNK);
+  const rekapSentinelRef = useRef(null);
+  useEffect(() => { setRekapVisible(REKAP_CHUNK); }, [sortedRekapResults, currentMenu]);
+  useEffect(() => {
+    const el = rekapSentinelRef.current;
+    if (!el || rekapVisible >= sortedRekapResults.length) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) setRekapVisible(v => v + REKAP_CHUNK * 2);
+    }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [rekapVisible, sortedRekapResults.length, currentMenu]);
+
   // Copy WhatsApp Formatted Report
   const copyReport = (item) => {
     let videoSection = '🎬 *Publikasi Video:* Belum ada\n';
@@ -994,7 +1071,7 @@ export default function App() {
   }, [monthCounts]);
 
   return (
-    <div className="min-h-screen text-slate-800 flex flex-col font-sans antialiased overflow-x-clip pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
+    <div className="min-h-screen text-slate-800 flex flex-col font-sans antialiased overflow-x-clip pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-0">
       
       {/* Floating Live Sync Notification Toast */}
       {syncToast && (
@@ -1064,26 +1141,8 @@ export default function App() {
 
           {/* Primary Navigation — desktop tabs (mobile uses bottom tab bar) */}
           <div className="flex items-center gap-2 shrink-0">
-            <nav aria-label="Navigasi utama" className="hidden lg:flex items-center bg-[#f1f5f9] border border-[#e2e8f0] p-1 rounded-full">
-              {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-                const active = currentMenu === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => navigateMenu(id)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3.5 lg:px-4 py-1.5 text-xs font-bold rounded-full select-none whitespace-nowrap transition-colors duration-150 cursor-pointer ${
-                      active
-                        ? 'bg-[#2563eb] text-white shadow-[0_6px_14px_-8px_rgba(37,99,235,0.6)]'
-                        : 'text-[#475569] hover:text-[#2563eb] hover:bg-white'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
+            <nav aria-label="Navigasi utama" className="hidden lg:block">
+              <DesktopNav current={currentMenu} onNavigate={onNavigate} />
             </nav>
 
             {/* Mobile-only sync icon */}
@@ -1179,7 +1238,7 @@ export default function App() {
       {/* ======================================================== */}
       {/* MAIN BODY CONTAINER                                      */}
       {/* ======================================================== */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-6 py-3.5 space-y-3.5">
+      <main ref={mainRef} style={{ transition: 'opacity 160ms ease' }} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-6 py-3.5 space-y-3.5">
         
         {/* ======================================================== */}
         {/* VIEW 1: PENCARIAN KEGIATAN (IFRALDAS CLEAN FEED)         */}
@@ -2981,7 +3040,7 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f1f5f9] bg-white">
-                    {sortedRekapResults.map(item => {
+                    {sortedRekapResults.slice(0, rekapVisible).map(item => {
                       const hasNews = item.ada_berita && item.link_berita;
                       const hasVideo = item.ada_video && (item.link_video || (item.link_videos && item.link_videos.length > 0));
                       const videoNeedsCheck = item.ada_video && !hasVideo;
@@ -3134,6 +3193,11 @@ export default function App() {
                     })}
                   </tbody>
                 </table>
+                {rekapVisible < sortedRekapResults.length && (
+                  <div ref={rekapSentinelRef} className="py-4 text-center text-xs text-[#94a3b8]">
+                    Memuat {Math.min(REKAP_CHUNK * 2, sortedRekapResults.length - rekapVisible)} baris berikutnya…
+                  </div>
+                )}
               </div>
             </div>
 
@@ -4142,31 +4206,13 @@ export default function App() {
         <p>© 2026 Tim Peliputan & Publikasi - Biro Komunikasi Publik Kementerian PKP</p>
       </footer>
 
-      {/* Mobile bottom tab bar */}
+      {/* Mobile bottom tab bar — floating Liquid Glass */}
       <nav
         aria-label="Navigasi utama"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/98 border-t border-[#e2e8f0] pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(10px+env(safe-area-inset-bottom))] pointer-events-none"
       >
-        <div className="grid grid-cols-5 h-16">
-          {NAV_ITEMS.map(({ id, short, icon: Icon }) => {
-            const active = currentMenu === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => navigateMenu(id)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
-                  active ? 'text-[#2563eb]' : 'text-[#94a3b8]'
-                }`}
-              >
-                <span className={`flex items-center justify-center w-12 h-7 rounded-full ${active ? 'bg-[#dbeafe]' : ''}`}>
-                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.8} aria-hidden="true" />
-                </span>
-                <span>{short}</span>
-              </button>
-            );
-          })}
+        <div className="flex justify-center pointer-events-auto">
+          <MobileTabBar current={currentMenu} onNavigate={onNavigate} />
         </div>
       </nav>
 

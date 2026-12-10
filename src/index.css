@@ -225,3 +225,24 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
     scroll-behavior: auto !important;
   }
 }
+
+/* Liquid Glass (glisse): match the app's blue accent */
+:root {
+  --lg-fill: #2563eb;
+}
+
+/* Desktop nav segments: wide enough for icon + label */
+.glass-nav {
+  --lg-tab-width: 92px;
+}
+@media (min-width: 1280px) {
+  .glass-nav {
+    --lg-tab-width: 112px;
+  }
+}
+
+/* Mobile tab bar: 5 tabs that always fit the screen width */
+.lg-tab-bar.glass-tabbar,
+.lg-tab-bar.glass-tabbar[data-icons] {
+  --lg-tab-width: min(76px, calc((100vw - 40px) / 5));
+}
