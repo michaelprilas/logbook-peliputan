@@ -5,7 +5,7 @@ import initialNews from './data/news.json';
 import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
-import { SegmentedControl, TabBar, Menu } from 'glisse';
+import { SegmentedControl, TabBar, Menu, SearchField } from 'glisse';
 import {
   Search,
   Calendar,
@@ -191,7 +191,12 @@ export default function App() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       e.preventDefault();
       setCurrentMenu('search');
-      requestAnimationFrame(() => searchInputRef.current?.focus());
+      requestAnimationFrame(() => {
+        // glisse's SearchField may hand back its wrapper; focus the <input> inside
+        const el = searchInputRef.current;
+        const input = el?.tagName === 'INPUT' ? el : el?.querySelector?.('input');
+        input?.focus();
+      });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1211,32 +1216,21 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Main Search Input */}
+              {/* Main Search Input (glisse SearchField) */}
               <div className="relative z-[1]">
-                <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-[#2563eb] pointer-events-none" aria-hidden="true" />
-                <input
+                <SearchField
                   ref={searchInputRef}
-                  type="search"
+                  size="lg"
+                  className="glass-search glass-search-hero"
                   autoFocus
                   aria-label="Cari kegiatan, rilis berita, atau petugas"
                   placeholder="Cari topik, kota, atau petugas…"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-12 pl-11 pr-12 bg-white hover:border-[#64748b] [&::-webkit-search-cancel-button]:hidden focus:border-[#93c5fd] border-2 border-[#e2e8f0] focus:border-[#93c5fd] rounded-full text-[#0f172a] text-[15px] placeholder:text-[#94a3b8] focus:outline-none focus:ring-4 focus:ring-[#93c5fd]/15 transition-all shadow-[0_4px_14px_-6px_rgba(37,99,235,0.18)]"
+                  onValueChange={setSearchQuery}
+                  trailing={!searchQuery ? (
+                    <kbd className="hidden md:grid" title="Tekan / untuk mencari">/</kbd>
+                  ) : null}
                 />
-                {!searchQuery && (
-                  <kbd className="hidden md:inline-flex absolute right-4 top-1/2 -translate-y-1/2 items-center justify-center w-6 h-6 rounded-md border border-[#e2e8f0] bg-[#f1f5f9] text-[11px] font-mono text-[#64748b]" title="Tekan / untuk mencari">/</kbd>
-                )}
-                {searchQuery && (
-                  <button
-                    type="button"
-                    aria-label="Hapus kata kunci pencarian"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#64748b] hover:text-[#0f172a] transition-colors cursor-pointer touch-target"
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
               </div>
 
               {/* Popular Search Chips (iFraldas Rounded Pills) */}
@@ -2211,24 +2205,16 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Table search input */}
-              <div className="relative mb-3">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Filter tabel berdasarkan nama kegiatan, lokasi daerah, judul berita, atau nama petugas..."
+              {/* Table search input (glisse SearchField) */}
+              <div className="mb-3">
+                <SearchField
+                  size="lg"
+                  className="glass-search"
+                  aria-label="Filter tabel rekapitulasi"
+                  placeholder="Filter nama kegiatan, lokasi, judul berita, atau petugas…"
                   value={rekapSearch}
-                  onChange={(e) => setRekapSearch(e.target.value)}
-                  className="w-full pl-10 pr-9 py-2 bg-[#ffffff] focus:bg-white border border-[#e2e8f0] focus:border-[#64748b] rounded-full text-[#0f172a] text-xs font-sans placeholder:text-[#64748b] focus:outline-none transition-all"
+                  onValueChange={setRekapSearch}
                 />
-                {rekapSearch && (
-                  <button
-                    onClick={() => setRekapSearch('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748b] hover:text-[#0f172a]"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
               </div>
 
               {/* Filter controls with clear initial labels */}
@@ -3437,26 +3423,15 @@ export default function App() {
 
               {/* Search & Sort Controls */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748b] pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Cari rilis berita berdasarkan topik, kata kunci, nama menteri, daerah..."
+                <div className="flex-1 min-w-0">
+                  <SearchField
+                    size="lg"
+                    className="glass-search"
+                    aria-label="Cari rilis berita"
+                    placeholder="Cari topik, kata kunci, nama menteri, daerah…"
                     value={newsSearch}
-                    onChange={(e) => {
-                      setNewsSearch(e.target.value);
-                      setNewsLimit(30);
-                    }}
-                    className="w-full pl-10 pr-9 py-2 bg-[#ffffff] focus:bg-white border border-[#e2e8f0] focus:border-[#64748b] rounded-full text-[#0f172a] text-xs font-sans focus:outline-none transition-all placeholder:text-[#64748b]"
+                    onValueChange={(v) => { setNewsSearch(v); setNewsLimit(30); }}
                   />
-                  {newsSearch && (
-                    <button
-                      onClick={() => setNewsSearch('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#64748b] hover:text-[#0f172a]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                 </div>
 
                 {/* Custom Sort Popover */}

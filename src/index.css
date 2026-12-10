@@ -262,3 +262,15 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
   --lg-blur: 28px;
   background-color: rgba(255, 255, 255, 0.86);
 }
+
+/* Search fields (glisse SearchField) fill their container */
+.lg-input.glass-search {
+  width: 100%;
+  max-width: none;
+}
+/* Main search box on the Pencarian page: a bit larger */
+.lg-input.glass-search-hero {
+  --lg-control-size: 48px;
+  --lg-control-font: 15px;
+  --lg-control-pad: 18px;
+}
