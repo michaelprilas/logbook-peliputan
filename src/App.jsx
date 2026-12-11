@@ -5,6 +5,7 @@ import initialNews from './data/news.json';
 import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
+import GlassCard from './components/GlassCard';
 import { SegmentedControl, TabBar, Menu, SearchField } from 'glisse';
 import {
   Search,
@@ -1203,7 +1204,7 @@ export default function App() {
             
             {/* Search Box Card */}
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4">
-            <div className="invo-card relative overflow-hidden p-5 sm:p-7 flex flex-col justify-center">
+            <GlassCard className="invo-card relative overflow-hidden p-5 sm:p-7 flex flex-col justify-center">
               <div className="absolute -right-16 -top-20 w-56 h-56 rounded-full bg-[#dbeafe]" aria-hidden="true" />
               <div className="absolute right-24 -top-10 w-24 h-24 rounded-full bg-[#fef3c7]" aria-hidden="true" />
               <div className="absolute -right-6 top-16 w-16 h-16 rounded-full bg-[#eff6ff]" aria-hidden="true" />
@@ -1251,7 +1252,7 @@ export default function App() {
                   );
                 })}
               </div>
-            </div>
+            </GlassCard>
 
             {/* Quick glance tiles (desktop) */}
             <div className="hidden lg:grid grid-rows-3 gap-2.5">
@@ -1298,7 +1299,7 @@ export default function App() {
                 </div>
 
                 {searchResults.length === 0 && (
-                  <div className="invo-card p-10 text-center space-y-2 border border-dashed border-[#cbd5e1]">
+                  <GlassCard className="invo-card p-10 text-center space-y-2 border border-dashed border-[#cbd5e1]">
                     <Search className="w-8 h-8 text-[#64748b] mx-auto" aria-hidden="true" />
                     <h4 className="font-heading font-bold text-[#0f172a] text-base">
                       Tidak ditemukan kegiatan yang cocok
@@ -1315,13 +1316,13 @@ export default function App() {
                         Reset Kata Kunci
                       </button>
                     </div>
-                  </div>
+                  </GlassCard>
                 )}
 
                 {/* 2-Column Feed on desktop */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   {searchResults.map(item => (
-                    <div
+                    <GlassCard
                       key={item.id}
                       role="button"
                       tabIndex={0}
@@ -1469,7 +1470,7 @@ export default function App() {
                           </button>
                         </div>
                       </div>
-                    </div>
+                    </GlassCard>
                   ))}
                 </div>
               </div>
@@ -1490,7 +1491,7 @@ export default function App() {
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   {recentActivities.map(item => (
-                    <div
+                    <GlassCard
                       key={item.id}
                       role="button"
                       tabIndex={0}
@@ -1549,7 +1550,7 @@ export default function App() {
                           {copyStatus[item.id] ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                         </button>
                       </div>
-                    </div>
+                    </GlassCard>
                   ))}
                 </div>
               </div>
@@ -1612,7 +1613,7 @@ export default function App() {
               </div>
 
               {/* Right Column (10 cols): iFraldas Harmonious Calendar & Agenda */}
-              <div className="lg:col-span-10 invo-card p-5 sm:p-6 flex flex-col justify-between h-full lg:h-[540px]">
+              <GlassCard className="lg:col-span-10 invo-card p-5 sm:p-6 flex flex-col justify-between h-full lg:h-[540px]">
                 
                 {/* Header Kalender & Month Switcher */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[#e2e8f0]">
@@ -1959,7 +1960,7 @@ export default function App() {
 
                 </div>
 
-              </div>
+              </GlassCard>
 
             </div>
 
@@ -1967,7 +1968,7 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               
               {/* Left (8 cols): iFraldas Monthly Bar Chart */}
-              <div 
+              <GlassCard 
                 className="lg:col-span-8 invo-card p-5 sm:p-6 flex flex-col justify-between min-w-0"
                 onMouseLeave={() => setHoveredMonth(null)}
               >
@@ -2065,10 +2066,10 @@ export default function App() {
                   </button>
                 </div>
 
-              </div>
+              </GlassCard>
 
               {/* Right: Kegiatan Peliputan Terbaru */}
-              <div className="lg:col-span-4 invo-card p-5 flex flex-col min-w-0">
+              <GlassCard className="lg:col-span-4 invo-card p-5 flex flex-col min-w-0">
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-[#e2e8f0]">
                   <h4 className="font-heading font-extrabold text-[#0f172a] text-sm sm:text-base">
                     Kegiatan Peliputan Terbaru
@@ -2133,7 +2134,7 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </GlassCard>
 
             </div>
 
@@ -2160,7 +2161,7 @@ export default function App() {
           <div className="space-y-4 page-transition">
             
             {/* Filter Card */}
-            <div className="invo-card p-4 sm:p-5 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <GlassCard className="invo-card p-4 sm:p-5 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
               
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
@@ -2727,7 +2728,7 @@ export default function App() {
                 </div>
               )}
 
-            </div>
+            </GlassCard>
 
             {/* Results Counter & Sort Selector Above Table */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 text-xs font-sans text-[#64748b]">
@@ -2794,7 +2795,7 @@ export default function App() {
             </div>
 
             {/* Table Card (iFraldas Soft Elevation & Rounded Architecture) */}
-            <div className="invo-card overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <GlassCard className="invo-card overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
               <div className="overflow-x-auto max-h-[640px]">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10 bg-[#ffffff] border-b border-[#e2e8f0] text-[#0f172a] font-heading font-bold text-xs select-none">
@@ -3135,7 +3136,7 @@ export default function App() {
                   </div>
                 )}
               </div>
-            </div>
+            </GlassCard>
 
           </div>
         )}
@@ -3146,7 +3147,7 @@ export default function App() {
         {/* ======================================================== */}
         {currentMenu === 'tim' && (
           <div className="space-y-4 page-transition">
-            <div className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <GlassCard className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-[#e2e8f0]">
                 <div className="flex items-center gap-3">
                   <button
@@ -3183,8 +3184,7 @@ export default function App() {
                   const share = activities.length ? Math.round((officer.count / activities.length) * 100) : 0;
 
                   return (
-                    <button
-                      type="button"
+                    <GlassCard
                       key={officer.name}
                       onClick={() => {
                         setSelectedOfficers([officer.name]);
@@ -3227,11 +3227,11 @@ export default function App() {
                       <span className="text-xs font-bold inline-flex items-center gap-0.5 group-hover:underline" style={{ color: accent }}>
                         Lihat kegiatan <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </span>
-                    </button>
+                    </GlassCard>
                   );
                 })}
               </div>
-            </div>
+            </GlassCard>
           </div>
         )}
 
@@ -3243,7 +3243,7 @@ export default function App() {
           const Icon = page.icon;
           return (
             <div className="max-w-2xl mx-auto py-8 page-transition">
-              <div className="invo-card p-6 sm:p-10 text-center">
+              <GlassCard className="invo-card p-6 sm:p-10 text-center">
                 <div className="w-16 h-16 bg-[#eff6ff] text-[#2563eb] rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Icon className="w-8 h-8" aria-hidden="true" />
                 </div>
@@ -3260,7 +3260,7 @@ export default function App() {
                   <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                   <span>Kembali</span>
                 </button>
-              </div>
+              </GlassCard>
             </div>
           );
         })()}
@@ -3272,7 +3272,7 @@ export default function App() {
           const editions = gryaData.edisi || [];
           return (
             <div className="space-y-4 page-transition">
-              <div className="invo-card p-5 sm:p-6">
+              <GlassCard className="invo-card p-5 sm:p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <button
@@ -3304,15 +3304,15 @@ export default function App() {
                     Buka di pkp.go.id <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                   </a>
                 </div>
-              </div>
+              </GlassCard>
 
               {editions.length === 0 ? (
-                <div className="invo-card p-10 text-center text-sm text-[#64748b]">Belum ada edisi yang tersinkron.</div>
+                <GlassCard className="invo-card p-10 text-center text-sm text-[#64748b]">Belum ada edisi yang tersinkron.</GlassCard>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {editions.map(ed => {
                     return (
-                      <div key={ed.link} className="invo-card invo-card-hover overflow-hidden flex flex-col">
+                      <GlassCard key={ed.link} className="invo-card invo-card-hover overflow-hidden flex flex-col">
                         <a
                           href={ed.link}
                           target="_blank"
@@ -3346,7 +3346,7 @@ export default function App() {
                             Baca online <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                           </a>
                         </div>
-                      </div>
+                      </GlassCard>
                     );
                   })}
                 </div>
@@ -3362,7 +3362,7 @@ export default function App() {
           <div className="space-y-4 page-transition">
             
             {/* Top Card: Filter Bar, Year Selector, Search & Statistics */}
-            <div className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <GlassCard className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
               
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#e2e8f0]">
                 <div className="flex items-center gap-3">
@@ -3527,11 +3527,11 @@ export default function App() {
                 )}
               </div>
 
-            </div>
+            </GlassCard>
 
             {/* News Feed — Majalah layout */}
             {displayedNews.length === 0 ? (
-              <div className="invo-card p-10 text-center space-y-2">
+              <GlassCard className="invo-card p-10 text-center space-y-2">
                 <BookOpen className="w-8 h-8 text-[#94a3b8] mx-auto" aria-hidden="true" />
                 <h4 className="font-bold text-base text-[#0f172a]">Tidak ada rilis yang cocok</h4>
                 <p className="text-sm text-[#64748b] max-w-sm mx-auto">Coba kata kunci lain atau pilih tahun yang berbeda.</p>
@@ -3544,7 +3544,7 @@ export default function App() {
                     Reset filter
                   </button>
                 </div>
-              </div>
+              </GlassCard>
             ) : (
               <div className="space-y-5">
                 {showNewsHero && (
@@ -3632,7 +3632,7 @@ export default function App() {
                       const [soft, ink] = tones[i % tones.length];
                       const pct = newsMaxReaders ? Math.max(4, Math.round(((item.pembaca || 0) / newsMaxReaders) * 100)) : 0;
                       return (
-                        <div
+                        <GlassCard
                           key={item.id}
                           role="button"
                           tabIndex={0}
@@ -3682,7 +3682,7 @@ export default function App() {
                               {newsCopyStatus[item.id] ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                             </button>
                           </div>
-                        </div>
+                        </GlassCard>
                       );
                     })}
                   </div>

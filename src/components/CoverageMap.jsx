@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, CircleMarker, Tooltip, Popup, AttributionContr
 import 'leaflet/dist/leaflet.css';
 import { MapPin, Maximize2, ArrowRight } from 'lucide-react';
 import { resolveLocation } from '../data/geo';
+import GlassCard from './GlassCard';
 
 const INDONESIA_BOUNDS = [[-10.5, 95.0], [5.8, 141.0]];
 // Marker colour by number of coverages at a location
@@ -64,7 +65,7 @@ export default function CoverageMap({ activities, onOpenProvince, onOpenActivity
   const radius = (n) => (compact ? 4 : 6) + Math.sqrt(n / maxCount) * (compact ? 13 : 22);
 
   return (
-    <div className="invo-card p-5 flex flex-col gap-3 h-full">
+    <GlassCard className="invo-card p-5 flex flex-col gap-3 h-full">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 className="font-extrabold text-[#0f172a] text-sm sm:text-base">Peta sebaran liputan</h4>
@@ -216,6 +217,6 @@ export default function CoverageMap({ activities, onOpenProvince, onOpenActivity
           </button>
         ))}
       </div>
-    </div>
+    </GlassCard>
   );
 }
