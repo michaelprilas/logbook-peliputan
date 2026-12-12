@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback, startTransition } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, startTransition, useDeferredValue } from 'react';
 import pkpLogo from './assets/logo-pkp.svg';
 import initialActivities from './data/activities.json';
 import initialNews from './data/news.json';
@@ -6,7 +6,7 @@ import gryaData from './data/grya.json';
 import { fetchLiveActivities, fetchLiveNews } from './utils/googleSheetSync';
 import CoverageMap from './components/CoverageMap';
 import GlassCard from './components/GlassCard';
-import { SegmentedControl, TabBar, Menu, SearchField } from 'glisse';
+import { SegmentedControl, TabBar, Menu, SearchField, Combobox, Toolbar, ToolbarTitle } from 'glisse';
 import {
   Search,
   Calendar,
@@ -90,6 +90,67 @@ const formatLongDate = (iso) => {
 };
 
 const DEFAULT_REKAP_SORT = { field: 'nomor', direction: 'desc' };
+
+const QUARTERS = [
+  ['Q1', ['Januari', 'Februari', 'Maret']],
+  ['Q2', ['April', 'Mei', 'Juni']],
+  ['Q3', ['Juli', 'Agustus', 'September']],
+  ['Q4', ['Oktober', 'November', 'Desember']],
+];
+
+const NEWS_PAGE = 15;
+const NEWS_YEARS = ['2026', '2025', '2024', 'all'].map(year => ({
+  value: year,
+  label: <span className="block w-full text-center text-[13px] font-bold whitespace-nowrap">{year === 'all' ? 'Semua' : year}</span>,
+}));
+
+// True below Tailwind's md breakpoint
+const PHONE_QUERY = '(max-width: 767px)';
+const useIsPhone = () => {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(media.matches);
+    media.addEventListener('change', update);
+    update();
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return phone;
+};
+
+// Page header as a glisse Toolbar: back button, title, then actions on glass.
+const PageToolbar = ({ onBack, title, name, subtitle, actions = [], className = '' }) => (
+  <Toolbar
+    aria-label={name || (typeof title === 'string' ? title : 'Halaman')}
+    className={`page-toolbar ${className}`}
+    items={[
+      ...(onBack
+        ? [[{ label: 'Kembali', icon: <ChevronLeft aria-hidden="true" />, onSelect: onBack }]]
+        : []),
+      <ToolbarTitle
+        title={<h2 className="text-lg sm:text-xl font-black text-[#0f172a] leading-tight">{title}</h2>}
+        subtitle={subtitle}
+      />,
+      'spacer',
+      ...actions,
+    ]}
+  />
+);
+
+// Glass combo box (glisse). Its list opens in the top layer, so cards never cover it.
+const FilterCombo = ({ label, items, value, onChange, placeholder, active, className = '' }) => (
+  <Combobox
+    size="md"
+    className={`glass-combo ${active ? 'is-active' : ''} ${className}`}
+    aria-label={label}
+    placeholder={placeholder || label}
+    empty="Tidak ditemukan"
+    items={items}
+    value={value}
+    onValueChange={onChange}
+    onFocus={(e) => e.target.select()}
+  />
+);
 
 // Navigation controls live in their own small components so that moving the
 // glass thumb only re-renders the control, not the whole app.
@@ -211,32 +272,18 @@ export default function App() {
   
   // Multi-select months: empty array means ALL months selected
   const [selectedMonths, setSelectedMonths] = useState([]);
-  const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  const monthPickerRef = useRef(null);
 
   const [selectedNewsStatus, setSelectedNewsStatus] = useState('all');
-  const [isNewsStatusPickerOpen, setIsNewsStatusPickerOpen] = useState(false);
-  const newsStatusPickerRef = useRef(null);
 
   const [selectedVideoStatus, setSelectedVideoStatus] = useState('all');
-  const [isVideoStatusPickerOpen, setIsVideoStatusPickerOpen] = useState(false);
-  const videoStatusPickerRef = useRef(null);
 
   const [selectedProvince, setSelectedProvince] = useState('all');
-  const [isProvincePickerOpen, setIsProvincePickerOpen] = useState(false);
-  const [provinceSearch, setProvinceSearch] = useState('');
-  const provincePickerRef = useRef(null);
 
   // Multi-select officers: empty array means ALL officers selected (AND logic)
   const [selectedOfficers, setSelectedOfficers] = useState([]);
-  const [isOfficerPickerOpen, setIsOfficerPickerOpen] = useState(false);
-  const [officerSearch, setOfficerSearch] = useState('');
-  const officerPickerRef = useRef(null);
 
   // Sort state for "Rekapitulasi Kegiatan" (Table)
   const [rekapSort, setRekapSort] = useState(DEFAULT_REKAP_SORT);
-  const [isSortPickerOpen, setIsSortPickerOpen] = useState(false);
-  const sortPickerRef = useRef(null);
 
   // Detail Drawer state
   const [selectedDetailItem, setSelectedDetailItem] = useState(null);
@@ -249,11 +296,10 @@ export default function App() {
   const [selectedNewsYear, setSelectedNewsYear] = useState('2026');
   const [newsSearch, setNewsSearch] = useState('');
   const [newsSort, setNewsSort] = useState('newest'); // 'newest' | 'popular' | 'oldest'
-  const [isNewsSortPickerOpen, setIsNewsSortPickerOpen] = useState(false);
-  const newsSortPickerRef = useRef(null);
   const [selectedNewsDetail, setSelectedNewsDetail] = useState(null);
   const [newsCopyStatus, setNewsCopyStatus] = useState({});
-  const [newsLimit, setNewsLimit] = useState(30);
+  const [newsLimit, setNewsLimit] = useState(NEWS_PAGE);
+  const shownNewsYear = useDeferredValue(selectedNewsYear);
 
   // Hover state for Dashboard Monthly Bar Chart (null when not hovering)
   const [hoveredMonth, setHoveredMonth] = useState(null);
@@ -369,42 +415,23 @@ export default function App() {
   // Close all popovers and dropdowns whenever currentMenu changes to prevent stuck states
   useEffect(() => {
     setIsDropdownOpen(false);
-    setIsMonthPickerOpen(false);
-    setIsNewsStatusPickerOpen(false);
-    setIsVideoStatusPickerOpen(false);
-    setIsProvincePickerOpen(false);
-    setIsOfficerPickerOpen(false);
-    setIsNewsSortPickerOpen(false);
     setIsCalendarMonthPickerOpen(false);
   }, [currentMenu]);
 
   // Navigate menu helper that immediately closes dropdown and transitions page non-blockingly
   const mainRef = useRef(null);
-  const navTimerRef = useRef(null);
   const navigateRef = useRef(null);
   const onNavigate = useCallback((menu) => navigateRef.current?.(menu), []);
 
   const navigateMenu = (menu) => {
     setIsDropdownOpen(false);
-    setIsMonthPickerOpen(false);
-    setIsNewsStatusPickerOpen(false);
-    setIsVideoStatusPickerOpen(false);
-    setIsProvincePickerOpen(false);
-    setIsOfficerPickerOpen(false);
-    setIsNewsSortPickerOpen(false);
     setIsCalendarMonthPickerOpen(false);
-    clearTimeout(navTimerRef.current);
-    const main = mainRef.current;
-    if (main) main.style.opacity = '0';
-    // Let the glass thumb move first; render the (heavier) next page once it has settled
-    navTimerRef.current = setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+    // A transition render yields to the browser, so the glass thumb keeps moving
+    startTransition(() => {
       setMenuHistory(prev => (prev[prev.length - 1] === menu ? prev : [...prev, menu]));
       setCurrentMenu(menu);
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (mainRef.current) mainRef.current.style.opacity = '1';
-      }));
-    }, 200);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
   navigateRef.current = navigateMenu;
 
@@ -440,27 +467,6 @@ export default function App() {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsDropdownOpen(false);
       }
-      if (monthPickerRef.current && !monthPickerRef.current.contains(event.target)) {
-        setIsMonthPickerOpen(false);
-      }
-      if (newsStatusPickerRef.current && !newsStatusPickerRef.current.contains(event.target)) {
-        setIsNewsStatusPickerOpen(false);
-      }
-      if (videoStatusPickerRef.current && !videoStatusPickerRef.current.contains(event.target)) {
-        setIsVideoStatusPickerOpen(false);
-      }
-      if (provincePickerRef.current && !provincePickerRef.current.contains(event.target)) {
-        setIsProvincePickerOpen(false);
-      }
-      if (officerPickerRef.current && !officerPickerRef.current.contains(event.target)) {
-        setIsOfficerPickerOpen(false);
-      }
-      if (sortPickerRef.current && !sortPickerRef.current.contains(event.target)) {
-        setIsSortPickerOpen(false);
-      }
-      if (newsSortPickerRef.current && !newsSortPickerRef.current.contains(event.target)) {
-        setIsNewsSortPickerOpen(false);
-      }
       if (calendarMonthPickerRef.current && !calendarMonthPickerRef.current.contains(event.target)) {
         setIsCalendarMonthPickerOpen(false);
       }
@@ -470,13 +476,6 @@ export default function App() {
         setSelectedDetailItem(null);
         setSelectedNewsDetail(null);
         setIsDropdownOpen(false);
-        setIsMonthPickerOpen(false);
-        setIsNewsStatusPickerOpen(false);
-        setIsVideoStatusPickerOpen(false);
-        setIsProvincePickerOpen(false);
-        setIsOfficerPickerOpen(false);
-        setIsSortPickerOpen(false);
-        setIsNewsSortPickerOpen(false);
         setIsCalendarMonthPickerOpen(false);
       }
     };
@@ -585,12 +584,6 @@ export default function App() {
     return map;
   }, [activities]);
 
-  const filteredProvinces = useMemo(() => {
-    if (!provinceSearch.trim()) return provinces;
-    const q = provinceSearch.toLowerCase().trim();
-    return provinces.filter(p => p.toLowerCase().includes(q));
-  }, [provinces, provinceSearch]);
-
   const activeMonths = useMemo(() => {
     const present = new Set(activities.map(a => a.bulan));
     return MONTH_ORDER.filter(m => present.has(m));
@@ -659,14 +652,7 @@ export default function App() {
     setSelectedVideoStatus('all');
     setSelectedProvince('all');
     setSelectedOfficers([]);
-    setProvinceSearch('');
     setRekapSort(DEFAULT_REKAP_SORT);
-    setIsMonthPickerOpen(false);
-    setIsNewsStatusPickerOpen(false);
-    setIsVideoStatusPickerOpen(false);
-    setIsProvincePickerOpen(false);
-    setIsOfficerPickerOpen(false);
-    setIsSortPickerOpen(false);
   };
 
   // Active filters count
@@ -825,7 +811,8 @@ export default function App() {
   }, [rekapResults, rekapSort]);
 
   // Render the Rekap table in chunks so opening it never freezes the page
-  const REKAP_CHUNK = 60;
+  const REKAP_CHUNK = 40;
+  const isPhone = useIsPhone();
   const [rekapVisible, setRekapVisible] = useState(REKAP_CHUNK);
   const rekapSentinelRef = useRef(null);
   useEffect(() => { setRekapVisible(REKAP_CHUNK); }, [sortedRekapResults, currentMenu]);
@@ -925,8 +912,8 @@ export default function App() {
     let result = news;
 
     // Filter by year
-    if (selectedNewsYear !== 'all') {
-      result = result.filter(n => n.tahun === selectedNewsYear);
+    if (shownNewsYear !== 'all') {
+      result = result.filter(n => n.tahun === shownNewsYear);
     }
 
     // Filter by search query
@@ -953,7 +940,7 @@ export default function App() {
     });
 
     return result;
-  }, [news, selectedNewsYear, newsSearch, newsSort]);
+  }, [news, shownNewsYear, newsSearch, newsSort]);
 
   // Statistics for the filtered news
   const newsStats = useMemo(() => {
@@ -1091,7 +1078,7 @@ export default function App() {
       {/* ======================================================== */}
       {/* TOP NAVBAR (IFRALDAS CLEAN MODERN BAR)                   */}
       {/* ======================================================== */}
-      <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 bg-white/95 backdrop-blur-xs border-b border-[#e2e8f0] shadow-xs">
+      <header className="app-header sticky top-0 z-40 px-4 sm:px-8 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 sm:gap-6">
           
           {/* Brand Identity */}
@@ -1099,7 +1086,7 @@ export default function App() {
             <button 
               type="button"
               onClick={() => navigateMenu('search')}
-              className="flex items-center gap-3 text-left select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#64748b] rounded-2xl p-1 -m-1"
+              className="flex items-center gap-3 text-left select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#475569] rounded-2xl p-1 -m-1"
               aria-label="Kembali ke Beranda Pencarian Kegiatan"
             >
               <img
@@ -1111,14 +1098,14 @@ export default function App() {
                 <span className="font-heading font-extrabold text-[#0f172a] text-base sm:text-lg tracking-tight block">
                   Archive<span className="brand-gradient-text font-extrabold">Peliputan</span>
                 </span>
-                <p className="text-[10px] text-[#64748b] tracking-wider uppercase font-medium hidden md:block">
+                <p className="text-xs text-[#475569] tracking-wider uppercase font-medium hidden md:block">
                   Biro Komunikasi Publik PKP
                 </p>
               </div>
             </button>
 
             <div className="hidden lg:flex items-center gap-2">
-              <span className="hidden lg:inline-flex items-center px-2.5 py-0.5 text-xs font-bold text-[#2563eb] bg-[#dbeafe] rounded-full">
+              <span className="hidden lg:inline-flex items-center px-2.5 py-0.5 text-xs font-bold text-[#1d4ed8] bg-[#dbeafe] rounded-full">
                 {activities.length} kegiatan
               </span>
 
@@ -1129,7 +1116,7 @@ export default function App() {
                 disabled={isSyncing}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-semibold rounded-full border transition-all cursor-pointer select-none ${
                   isSyncing
-                    ? 'bg-[#f1f5f9] text-[#64748b] border-[#cbd5e1]'
+                    ? 'bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]'
                     : 'bg-[#eff6ff] hover:bg-[#dcfce7] text-[#15803d] border-transparent'
                 }`}
                 title={`Live Sync Google Sheet.${lastSyncTime ? ` Terakhir: ${lastSyncTime}.` : ''} Klik untuk sinkronkan data.`}
@@ -1168,7 +1155,7 @@ export default function App() {
                   label: ready ? title : (
                     <span className="inline-flex items-center gap-2">
                       {title}
-                      <span className="text-[10px] font-bold bg-[#fef3c7] text-[#92400e] px-1.5 rounded-full">Segera</span>
+                      <span className="text-xs font-bold bg-[#fef3c7] text-[#92400e] px-1.5 rounded-full">Segera</span>
                     </span>
                   ),
                   icon: <Icon aria-hidden="true" />,
@@ -1194,7 +1181,7 @@ export default function App() {
       {/* ======================================================== */}
       {/* MAIN BODY CONTAINER                                      */}
       {/* ======================================================== */}
-      <main ref={mainRef} style={{ transition: 'opacity 160ms ease' }} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-6 py-3.5 space-y-3.5">
+      <main ref={mainRef} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 lg:px-6 py-3.5 space-y-3.5">
         
         {/* ======================================================== */}
         {/* VIEW 1: PENCARIAN KEGIATAN (IFRALDAS CLEAN FEED)         */}
@@ -1204,15 +1191,13 @@ export default function App() {
             
             {/* Search Box Card */}
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4">
-            <GlassCard className="invo-card relative overflow-hidden p-5 sm:p-7 flex flex-col justify-center">
-              <div className="absolute -right-16 -top-20 w-56 h-56 rounded-full bg-[#dbeafe]" aria-hidden="true" />
-              <div className="absolute right-24 -top-10 w-24 h-24 rounded-full bg-[#fef3c7]" aria-hidden="true" />
-              <div className="absolute -right-6 top-16 w-16 h-16 rounded-full bg-[#eff6ff]" aria-hidden="true" />
+            {/* Hero: no card, so the glass search field sits on the page backdrop */}
+            <div className="relative flex flex-col justify-center px-1 sm:px-2 py-2 sm:py-4">
               <div className="relative mb-4">
                 <h2 className="font-black text-[24px] leading-tight sm:text-4xl text-[#0f172a] tracking-tight">
                   Halo! Cari <span className="brand-gradient-text">liputan</span> apa hari ini? <span aria-hidden="true">👋</span>
                 </h2>
-                <p className="text-xs sm:text-sm text-[#64748b] mt-1">
+                <p className="text-xs sm:text-sm text-[#475569] mt-1">
                   Temukan rilis berita, video liputan, dan riwayat penugasan personil sepanjang tahun 2026.
                 </p>
               </div>
@@ -1236,7 +1221,7 @@ export default function App() {
 
               {/* Popular Search Chips (iFraldas Rounded Pills) */}
               <div className="relative flex items-center gap-2 flex-wrap mt-4 text-xs">
-                <span className="text-[#64748b] font-bold text-xs mr-0.5">Populer:</span>
+                <span className="text-[#475569] font-bold text-xs mr-0.5">Populer:</span>
                 {['Rusun', 'BSPS', 'Singkawang', 'Jatiwangi', 'Michael', 'Ilham', 'Fitrah', 'Jakarta', 'Kunker'].map((tag, i) => {
                   const chip = [['#1e40af','#dbeafe'],['#334155','#f1f5f9'],['#92400e','#fef3c7']][i % 3];
                   return (
@@ -1252,7 +1237,7 @@ export default function App() {
                   );
                 })}
               </div>
-            </GlassCard>
+            </div>
 
             {/* Quick glance tiles (desktop) */}
             <div className="hidden lg:grid grid-rows-3 gap-2.5">
@@ -1265,7 +1250,7 @@ export default function App() {
                   key={label}
                   type="button"
                   onClick={onClick}
-                  className="relative overflow-hidden rounded-[18px] px-4 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer transition-transform hover:-translate-y-0.5"
+                  className="glass-sheen relative overflow-hidden rounded-[18px] px-4 py-2.5 text-left flex items-center justify-between gap-3 cursor-pointer transition-transform hover:-translate-y-0.5"
                   style={{ backgroundImage: bg, color: ink }}
                 >
                   <div className="min-w-0">
@@ -1285,26 +1270,26 @@ export default function App() {
             {searchQuery.trim() ? (
               <div className="space-y-3">
                 
-                <div className="flex items-center justify-between px-1 text-xs text-[#64748b] font-medium">
+                <div className="flex items-center justify-between px-1 text-xs text-[#475569] font-medium">
                   <p>
-                    Ditemukan <span className="text-[#64748b] font-bold">{searchResults.length}</span> kegiatan
+                    Ditemukan <span className="text-[#475569] font-bold">{searchResults.length}</span> kegiatan
                   </p>
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="text-[#64748b] hover:underline font-bold cursor-pointer"
+                    className="text-[#475569] hover:underline font-bold cursor-pointer"
                   >
                     Reset Pencarian
                   </button>
                 </div>
 
                 {searchResults.length === 0 && (
-                  <GlassCard className="invo-card p-10 text-center space-y-2 border border-dashed border-[#cbd5e1]">
-                    <Search className="w-8 h-8 text-[#64748b] mx-auto" aria-hidden="true" />
+                  <div className="py-10 px-4 text-center space-y-2">
+                    <Search className="w-8 h-8 text-[#475569] mx-auto" aria-hidden="true" />
                     <h4 className="font-heading font-bold text-[#0f172a] text-base">
                       Tidak ditemukan kegiatan yang cocok
                     </h4>
-                    <p className="text-xs text-[#64748b] max-w-sm mx-auto">
+                    <p className="text-xs text-[#475569] max-w-sm mx-auto">
                       Coba gunakan kata kunci umum lainnya seperti nama daerah atau nama personil.
                     </p>
                     <div className="pt-2">
@@ -1316,7 +1301,7 @@ export default function App() {
                         Reset Kata Kunci
                       </button>
                     </div>
-                  </GlassCard>
+                  </div>
                 )}
 
                 {/* 2-Column Feed on desktop */}
@@ -1334,16 +1319,16 @@ export default function App() {
                         }
                       }}
                       aria-label={`Detail kegiatan: ${item.kegiatan}`}
-                      className="invo-card invo-card-hover p-4 sm:p-5 flex flex-col motion-card-enter cursor-pointer group transition-all focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                      className="invo-card invo-card-hover p-4 sm:p-5 flex flex-col motion-card-enter cursor-pointer group transition-all focus-visible:outline-2 focus-visible:outline-[#475569]"
                     >
                       {/* Top Row */}
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold px-2.5 py-0.5 bg-[#f1f5f9] text-[#64748b] border border-[#e2e8f0] rounded-md text-xs">
+                          <span className="font-bold px-2.5 py-0.5 bg-[#f1f5f9] text-[#475569] border border-[#e2e8f0] rounded-md text-xs">
                             #{cleanNomor(item.nomor)}
                           </span>
-                          <span className="text-xs text-[#64748b] font-medium flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-[#64748b]" aria-hidden="true" />
+                          <span className="text-xs text-[#475569] font-medium flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-[#475569]" aria-hidden="true" />
                             {item.tanggal_formatted || item.tanggal}
                           </span>
                         </div>
@@ -1357,14 +1342,14 @@ export default function App() {
                       </div>
 
                       {/* Title */}
-                      <h3 className="font-heading font-bold text-base sm:text-lg text-[#0f172a] leading-snug mb-2 group-hover:text-[#64748b] transition-colors">
+                      <h3 className="font-heading font-bold text-base sm:text-lg text-[#0f172a] leading-snug mb-2 group-hover:text-[#475569] transition-colors">
                         {item.kegiatan}
                       </h3>
 
                       {/* News Quote (Editorial Border) */}
                       {item.judul_berita && (
-                        <div className="mb-2.5 p-3 border-l-4 border-[#64748b] bg-[#f1f5f9]/50 rounded-r-xl text-xs space-y-1">
-                          <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[11px] text-[#64748b]">
+                        <div className="mb-2.5 p-3 border-l-4 border-[#475569] bg-[#f1f5f9]/50 rounded-r-xl text-xs space-y-1">
+                          <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-xs text-[#475569]">
                             <Newspaper className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>Rilis Berita Resmi</span>
                           </div>
@@ -1374,7 +1359,7 @@ export default function App() {
 
                       {/* Officers */}
                       <div className="flex items-center gap-1.5 flex-wrap mb-3 text-xs">
-                        <span className="text-[11px] font-bold text-[#64748b] uppercase tracking-wider">Petugas:</span>
+                        <span className="text-xs font-bold text-[#475569] uppercase tracking-wider">Petugas:</span>
                         {item.petugas.length > 0 ? (
                           item.petugas.map((officer, idx) => (
                             <span
@@ -1385,7 +1370,7 @@ export default function App() {
                             </span>
                           ))
                         ) : (
-                          <span className="text-[#64748b] text-xs italic">Tidak tercatat</span>
+                          <span className="text-[#475569] text-xs italic">Tidak tercatat</span>
                         )}
                       </div>
 
@@ -1398,14 +1383,14 @@ export default function App() {
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-[#f1f5f9] text-[#64748b] hover:bg-[#f1f5f9] transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-[#f1f5f9] text-[#475569] hover:bg-[#f1f5f9] transition-colors"
                             >
                               <Newspaper className="w-3 h-3" aria-hidden="true" />
                               <span>pkp.go.id</span>
                               <ArrowUpRight className="w-3 h-3 opacity-60" aria-hidden="true" />
                             </a>
                           ) : (
-                            <span className="text-xs text-[#64748b] font-medium">
+                            <span className="text-xs text-[#475569] font-medium">
                               Belum ada rilis
                             </span>
                           )}
@@ -1484,7 +1469,7 @@ export default function App() {
                       Liputan terbaru
                     </h3>
                   </div>
-                  <span className="hidden sm:inline text-xs text-[#64748b]">
+                  <span className="hidden sm:inline text-xs text-[#475569]">
                     Ketik di atas untuk mencari seluruh {activities.length} kegiatan
                   </span>
                 </div>
@@ -1503,11 +1488,11 @@ export default function App() {
                         }
                       }}
                       aria-label={`Detail kegiatan terbaru: ${item.kegiatan}`}
-                      className="invo-card invo-card-hover p-4 flex flex-row items-start sm:items-center justify-between gap-3 motion-card-enter cursor-pointer group transition-all focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                      className="invo-card invo-card-hover p-4 flex flex-row items-start sm:items-center justify-between gap-3 motion-card-enter cursor-pointer group transition-all focus-visible:outline-2 focus-visible:outline-[#475569]"
                     >
                       <div className="space-y-1.5 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#475569]">
-                          <span className="font-extrabold px-2 py-0.5 bg-[#dbeafe] text-[#2563eb] rounded-md">
+                          <span className="font-extrabold px-2 py-0.5 bg-[#dbeafe] text-[#1d4ed8] rounded-md">
                             #{cleanNomor(item.nomor)}
                           </span>
                           <span className="font-medium whitespace-nowrap inline-flex items-center gap-1">
@@ -1521,10 +1506,10 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <h4 className="font-heading font-bold text-[#0f172a] text-sm sm:text-base leading-snug group-hover:text-[#64748b] transition-colors">
+                        <h4 className="font-heading font-bold text-[#0f172a] text-sm sm:text-base leading-snug group-hover:text-[#475569] transition-colors">
                           {item.kegiatan}
                         </h4>
-                        <div className="text-xs text-[#64748b] inline-flex items-start gap-1.5">
+                        <div className="text-xs text-[#475569] inline-flex items-start gap-1.5">
                           <Users className="w-3.5 h-3.5 mt-px shrink-0 text-[#9ca3af]" aria-hidden="true" />
                           {item.petugas.length > 0
                             ? <span className="text-[#0f172a] font-medium">{item.petugas.join(', ')}</span>
@@ -1543,7 +1528,7 @@ export default function App() {
                           className={`w-10 h-10 inline-flex items-center justify-center rounded-full border transition-all cursor-pointer shadow-xs ${
                             copyStatus[item.id]
                               ? 'bg-[#dcfce7] text-[#166534] border-[#86efac]'
-                              : 'bg-white hover:bg-[#f1f5f9] hover:border-[#64748b] text-[#0f172a] hover:text-[#64748b] border-[#cbd5e1]'
+                              : 'bg-white hover:bg-[#f1f5f9] hover:border-[#475569] text-[#0f172a] hover:text-[#475569] border-[#cbd5e1]'
                           }`}
                           title="Salin Format WA"
                         >
@@ -1564,22 +1549,12 @@ export default function App() {
         {currentMenu === 'dashboard' && (
           <div className="space-y-4 page-transition">
             
-            {/* Top Back Action Bar */}
-            <div className="flex items-center justify-between pb-0.5">
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={goBack}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-[#0f172a] bg-white hover:bg-[#ffffff] border border-[#cbd5e1] hover:border-[#64748b] hover:text-[#64748b] transition-all select-none cursor-pointer shadow-xs"
-                  title="Kembali ke Pencarian"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Kembali ke Pencarian</span>
-                </button>
-                <span className="text-xs font-bold text-[#64748b] hidden sm:inline uppercase tracking-wider">
-                  Dashboard Analisis & Ringkasan Peliputan 2026
-                </span>
-              </div>
+            <div className="px-1 sm:px-2 py-2">
+              <PageToolbar
+              onBack={goBack}
+              title="Dashboard"
+              subtitle="Analisis & ringkasan peliputan 2026"
+            />
             </div>
 
             {/* ROW 1: 3 COMPACT KPI CARDS (COL-SPAN-2) + KALENDER & AGENDA (COL-SPAN-10) */}
@@ -1595,19 +1570,19 @@ export default function App() {
                 ].map(({ label, value, foot, icon: Icon, from, to, ink }) => (
                   <div
                     key={label}
-                    className="relative overflow-hidden rounded-[20px] p-3.5 sm:p-4 flex-1 flex flex-col justify-between shadow-[0_10px_24px_-16px_rgba(15,23,42,0.35)] min-w-0"
+                    className="glass-sheen relative overflow-hidden rounded-[20px] p-3.5 sm:p-4 flex-1 flex flex-col justify-between shadow-[0_10px_24px_-16px_rgba(15,23,42,0.35)] min-w-0"
                     style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})`, color: ink }}
                   >
                     <div className="absolute -right-6 -top-6 w-20 h-20 rounded-full bg-white/10" aria-hidden="true" />
                     <div className="absolute right-6 -bottom-8 w-16 h-16 rounded-full bg-white/10" aria-hidden="true" />
                     <div className="relative flex items-center justify-between gap-1">
-                      <span className="text-[11px] sm:text-xs font-bold opacity-80 truncate">{label}</span>
+                      <span className="text-xs sm:text-xs font-bold opacity-80 truncate">{label}</span>
                       <span className="hidden sm:flex w-7 h-7 rounded-full bg-white/15 items-center justify-center shrink-0">
                         <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                       </span>
                     </div>
                     <div className="relative text-2xl sm:text-3xl font-black tracking-tight my-1.5">{value}</div>
-                    <div className="relative text-[11px] sm:text-xs font-bold opacity-80 truncate">{foot}</div>
+                    <div className="relative text-xs sm:text-xs font-bold opacity-80 truncate">{foot}</div>
                   </div>
                 ))}
               </div>
@@ -1626,11 +1601,11 @@ export default function App() {
                         <h3 className="font-heading font-extrabold text-[#0f172a] text-base sm:text-lg">
                           Kalender Liputan
                         </h3>
-                        <span className="px-2.5 py-0.5 text-xs font-bold text-[#2563eb] bg-[#dbeafe] rounded-full">
+                        <span className="px-2.5 py-0.5 text-xs font-bold text-[#1d4ed8] bg-[#dbeafe] rounded-full">
                           {totalActivitiesInCurrentCalendarMonth} agenda
                         </span>
                       </div>
-                      <p className="text-xs text-[#64748b] mt-0.5">
+                      <p className="text-xs text-[#475569] mt-0.5">
                         Ketuk tanggal untuk melihat agenda hari itu
                       </p>
                     </div>
@@ -1651,8 +1626,8 @@ export default function App() {
                       }}
                       className={`px-3.5 py-1 text-xs font-bold rounded-full border transition-all cursor-pointer ${
                         selectedCalendarDate === todayDateStr
-                          ? 'bg-[#dbeafe] text-[#1e40af] border-[#64748b] shadow-xs'
-                          : 'bg-white hover:bg-[#f1f5f9] hover:border-[#64748b] text-[#0f172a] hover:text-[#64748b] border-[#cbd5e1]'
+                          ? 'bg-[#dbeafe] text-[#1e40af] border-[#475569] shadow-xs'
+                          : 'bg-white hover:bg-[#f1f5f9] hover:border-[#475569] text-[#0f172a] hover:text-[#475569] border-[#cbd5e1]'
                       }`}
                       title="Kembali ke tanggal hari ini"
                     >
@@ -1664,7 +1639,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setCalendarMonth(prev => (prev === 0 ? 11 : prev - 1))}
-                        className="p-1.5 hover:bg-white rounded-full text-[#0f172a] hover:text-[#64748b] transition-colors cursor-pointer shrink-0"
+                        className="p-1.5 hover:bg-white rounded-full text-[#0f172a] hover:text-[#475569] transition-colors cursor-pointer shrink-0"
                         title="Bulan sebelumnya"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -1689,7 +1664,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setCalendarMonth(prev => (prev === 11 ? 0 : prev + 1))}
-                        className="p-1.5 hover:bg-white rounded-full text-[#0f172a] hover:text-[#64748b] transition-colors cursor-pointer shrink-0"
+                        className="p-1.5 hover:bg-white rounded-full text-[#0f172a] hover:text-[#475569] transition-colors cursor-pointer shrink-0"
                         title="Bulan berikutnya"
                       >
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -1701,7 +1676,7 @@ export default function App() {
                           <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0]">
                             <div>
                               <span className="font-heading font-bold text-[#0f172a] text-xs block uppercase">Pilih Bulan</span>
-                              <span className="text-[10px] text-[#64748b]">Tahun {calendarYear}</span>
+                              <span className="text-xs text-[#475569]">Tahun {calendarYear}</span>
                             </div>
                             <button
                               type="button"
@@ -1715,7 +1690,7 @@ export default function App() {
                                 setSelectedCalendarDate(`${y}-${m}-${d}`);
                                 setIsCalendarMonthPickerOpen(false);
                               }}
-                              className="text-[11px] font-bold text-[#64748b] hover:underline cursor-pointer"
+                              className="text-xs font-bold text-[#475569] hover:underline cursor-pointer"
                             >
                               Bulan Ini
                             </button>
@@ -1738,10 +1713,10 @@ export default function App() {
                                   }}
                                   className={`p-2 rounded-2xl text-left transition-all cursor-pointer flex flex-col justify-between border ${
                                     isSelected
-                                      ? 'bg-[#dbeafe] text-[#1e40af] border-[#64748b] shadow-xs'
+                                      ? 'bg-[#dbeafe] text-[#1e40af] border-[#475569] shadow-xs'
                                       : count > 0
                                       ? 'bg-[#f1f5f9]/40 hover:bg-[#f1f5f9] text-[#0f172a] border-[#e2e8f0]'
-                                      : 'bg-white hover:bg-[#ffffff] text-[#64748b] border-[#e2e8f0]'
+                                      : 'bg-white hover:bg-[#ffffff] text-[#475569] border-[#e2e8f0]'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between w-full">
@@ -1750,12 +1725,12 @@ export default function App() {
                                     </span>
                                     {isSelected && <Check className="w-3 h-3" />}
                                   </div>
-                                  <div className={`text-[10px] mt-1 font-medium ${
+                                  <div className={`text-xs mt-1 font-medium ${
                                     isSelected
                                       ? 'text-[#1e40af]/80'
                                       : count > 0
-                                      ? 'text-[#64748b] font-bold'
-                                      : 'text-[#64748b]'
+                                      ? 'text-[#475569] font-bold'
+                                      : 'text-[#475569]'
                                   }`}>
                                     {count > 0 ? `${count} agenda` : '0'}
                                   </div>
@@ -1776,7 +1751,7 @@ export default function App() {
                   <div className="md:col-span-7 xl:col-span-8 flex flex-col justify-between h-full">
                     
                     {/* Header Hari (Sen - Min) */}
-                    <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-xs font-bold text-[#94a3b8] mb-1.5 shrink-0">
+                    <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-xs font-bold text-[#64748b] mb-1.5 shrink-0">
                       {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d, i) => (
                         <span key={d} className={`py-1 ${i >= 5 ? 'text-[#b45309]' : ''}`}>{d}</span>
                       ))}
@@ -1803,15 +1778,15 @@ export default function App() {
                               isSelected
                                 ? 'bg-[#2563eb] text-white font-extrabold shadow-[0_8px_18px_-10px_rgba(37,99,235,0.6)]'
                                 : isToday
-                                ? 'bg-white text-[#2563eb] ring-2 ring-[#93c5fd] font-bold'
+                                ? 'bg-white text-[#1d4ed8] ring-2 ring-[#93c5fd] font-bold'
                                 : hasActivities
                                 ? `${count >= 4 ? 'bg-[#93c5fd]' : count === 3 ? 'bg-[#bfdbfe]' : count === 2 ? 'bg-[#dbeafe]' : 'bg-[#eff6ff]'} text-[#1e3a8a]`
-                                : 'bg-[#f8fafc] text-[#cbd5e1]'
+                                : 'bg-white/60 text-[#475569]'
                             }`}
                           >
                             <span className="leading-none mt-0.5 text-xs font-bold">{item.dayNumber}</span>
                             {hasActivities && (
-                              <div className={`flex items-center gap-1 text-[10px] font-extrabold px-1.5 rounded-full ${
+                              <div className={`flex items-center gap-1 text-xs font-extrabold px-1.5 rounded-full ${
                                 isSelected
                                   ? 'bg-white/20 text-white'
                                   : 'bg-white/70 text-[#1e40af]'
@@ -1825,7 +1800,7 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="pt-2 text-[11px] text-[#64748b] flex items-center justify-between shrink-0">
+                    <div className="pt-2 text-xs text-[#475569] flex items-center justify-between shrink-0">
                       <span className="flex items-center gap-1.5">
                         <span>Sedikit</span>
                         {['#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd'].map(c => (
@@ -1847,12 +1822,12 @@ export default function App() {
                             {formatLongDate(selectedCalendarDate)}
                           </span>
                           {selectedCalendarDate === todayDateStr && (
-                            <span className="text-[11px] font-bold bg-[#fef3c7] text-[#b45309] px-2 py-0.5 rounded-full">
+                            <span className="text-xs font-bold bg-[#fef3c7] text-[#b45309] px-2 py-0.5 rounded-full">
                               Hari ini
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-bold text-[#2563eb] bg-[#dbeafe] rounded-full px-2.5 py-0.5">
+                        <span className="text-xs font-bold text-[#1d4ed8] bg-[#dbeafe] rounded-full px-2.5 py-0.5">
                           {selectedDateActivities.length} agenda
                         </span>
                       </div>
@@ -1873,27 +1848,27 @@ export default function App() {
                                 }
                               }}
                               aria-label={`Detail agenda: ${item.kegiatan}`}
-                              className="p-3 bg-white hover:bg-[#ffffff] border border-[#e2e8f0] hover:border-[#e2e8f0] rounded-2xl shadow-xs hover:shadow-xs transition-all text-xs flex flex-col justify-between cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                              className="p-3 bg-white hover:bg-[#ffffff] border border-[#e2e8f0] hover:border-[#e2e8f0] rounded-2xl shadow-xs hover:shadow-xs transition-all text-xs flex flex-col justify-between cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#475569]"
                             >
                               <div>
                                 <div className="flex items-center justify-between gap-1.5 mb-1.5">
-                                  <span className="font-bold text-[10px] bg-[#f1f5f9] text-[#64748b] border border-[#e2e8f0] rounded-md px-1.5 py-0.2">
+                                  <span className="font-bold text-xs bg-[#f1f5f9] text-[#475569] border border-[#e2e8f0] rounded-md px-1.5 py-0.2">
                                     #{cleanNomor(item.nomor)}
                                   </span>
                                   {item.lokasi && (
-                                    <span className="text-[10px] text-[#64748b] truncate max-w-[140px] inline-flex items-center gap-1 font-medium">
+                                    <span className="text-xs text-[#475569] truncate max-w-[140px] inline-flex items-center gap-1 font-medium">
                                       <MapPin className="w-3 h-3 text-[#ef4444] shrink-0" aria-hidden="true" />
                                       <span>{item.lokasi}</span>
                                     </span>
                                   )}
                                 </div>
-                                <p className="font-bold text-[#0f172a] line-clamp-2 leading-snug group-hover:text-[#64748b] transition-colors">
+                                <p className="font-bold text-[#0f172a] line-clamp-2 leading-snug group-hover:text-[#475569] transition-colors">
                                   {item.kegiatan}
                                 </p>
                               </div>
 
                               <div className="mt-2.5 pt-2 border-t border-[#e2e8f0] flex items-center justify-between">
-                                <span className="text-[10px] text-[#64748b] truncate max-w-[130px] inline-flex items-center gap-1 font-medium">
+                                <span className="text-xs text-[#475569] truncate max-w-[130px] inline-flex items-center gap-1 font-medium">
                                   <Users className="w-3 h-3 text-[#0f172a] shrink-0" aria-hidden="true" />
                                   <span>{item.petugas.join(', ') || 'Belum tercatat'}</span>
                                 </span>
@@ -1905,7 +1880,7 @@ export default function App() {
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       onClick={(e) => e.stopPropagation()}
-                                      className="text-[10px] font-bold rounded-full bg-[#f1f5f9] text-[#64748b] hover:bg-[#f1f5f9] px-2 py-0.5 transition-colors"
+                                      className="text-xs font-bold rounded-full bg-[#f1f5f9] text-[#475569] hover:bg-[#f1f5f9] px-2 py-0.5 transition-colors"
                                     >
                                       Berita
                                     </a>
@@ -1917,7 +1892,7 @@ export default function App() {
                                       e.stopPropagation();
                                       copyReport(item);
                                     }}
-                                    className="p-1 rounded-full border border-[#cbd5e1] hover:border-[#64748b] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#64748b] transition-colors cursor-pointer shadow-xs"
+                                    className="p-1 rounded-full border border-[#cbd5e1] hover:border-[#475569] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#475569] transition-colors cursor-pointer shadow-xs"
                                     title="Salin WA"
                                   >
                                     {copyStatus[item.id] ? <Check className="w-3.5 h-3.5 text-[#216950]" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -1928,11 +1903,11 @@ export default function App() {
                           ))
                         ) : (
                           <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#ffffff] border border-dashed border-[#e2e8f0] rounded-2xl">
-                            <Calendar className="w-7 h-7 text-[#64748b] mx-auto mb-2" aria-hidden="true" />
+                            <Calendar className="w-7 h-7 text-[#475569] mx-auto mb-2" aria-hidden="true" />
                             <p className="text-xs text-[#0f172a] font-bold">
                               Tidak ada agenda pada tanggal ini
                             </p>
-                            <p className="text-[11px] text-[#64748b] mt-0.5">
+                            <p className="text-xs text-[#475569] mt-0.5">
                               Pilih tanggal bertitik di sebelah kiri untuk melihat rincian agenda liputan.
                             </p>
                           </div>
@@ -1941,7 +1916,7 @@ export default function App() {
                     </div>
 
                     {selectedDateActivities.length > 0 && (
-                      <div className="pt-2.5 text-xs text-[#64748b] flex items-center justify-between border-t border-[#e2e8f0] mt-2">
+                      <div className="pt-2.5 text-xs text-[#475569] flex items-center justify-between border-t border-[#e2e8f0] mt-2">
                         <span>Total: <strong className="text-[#0f172a]">{selectedDateActivities.length}</strong> agenda</span>
                         <button
                           type="button"
@@ -1949,7 +1924,7 @@ export default function App() {
                             setSelectedMonths([MONTH_ORDER[calendarMonth]]);
                             setCurrentMenu('rekapitulasi');
                           }}
-                          className="text-[#64748b] font-bold hover:underline cursor-pointer"
+                          className="text-[#475569] font-bold hover:underline cursor-pointer"
                         >
                           Buka Rekapitulasi →
                         </button>
@@ -1979,14 +1954,14 @@ export default function App() {
                     <h3 className="font-extrabold text-base sm:text-lg text-[#0f172a]">
                       Aktivitas Peliputan Bulanan
                     </h3>
-                    <p className="text-xs text-[#64748b] mt-0.5">
+                    <p className="text-xs text-[#475569] mt-0.5">
                       Data s.d. {latestDataDate ? formatLongDate(latestDataDate).split(', ')[1] : '-'}
                     </p>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-2xl sm:text-3xl font-heading font-black brand-gradient-text">
                         {hoveredMonth ? (monthCounts[hoveredMonth] || 0) : peakMonth.count}
                       </span>
-                      <span className="text-xs text-[#64748b]">
+                      <span className="text-xs text-[#475569]">
                         {hoveredMonth ? `kegiatan di bulan ${hoveredMonth}` : `kegiatan di bulan puncak (${peakMonth.name})`}
                       </span>
                     </div>
@@ -2022,13 +1997,13 @@ export default function App() {
                           className="flex-1 flex flex-col items-center h-full justify-end cursor-pointer group relative"
                         >
                           {/* Centered Number Above Bar */}
-                          <span className={`text-[11px] font-extrabold mb-1 ${isPeak ? 'text-[#b45309]' : 'text-[#64748b]'}`}>
+                          <span className={`text-xs font-extrabold mb-1 ${isPeak ? 'text-[#b45309]' : 'text-[#475569]'}`}>
                             {isPeak ? `★ ${count}` : count}
                           </span>
 
                           {/* Tooltip Floating Pill */}
                           {isHovered && (
-                            <div className="absolute -top-9 left-1/2 -translate-x-1/2 z-30 pointer-events-none whitespace-nowrap bg-[#dbeafe] text-[#1e40af] text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs flex flex-col items-center">
+                            <div className="absolute -top-9 left-1/2 -translate-x-1/2 z-30 pointer-events-none whitespace-nowrap bg-[#dbeafe] text-[#1e40af] text-xs font-bold px-2.5 py-1 rounded-lg shadow-xs flex flex-col items-center">
                               <span>{count} Kegiatan ({month})</span>
                             </div>
                           )}
@@ -2042,8 +2017,8 @@ export default function App() {
                           />
 
                           {/* Month Label */}
-                          <span className={`text-[10px] font-bold mt-2 transition-colors ${
-                            isHovered ? 'text-[#64748b]' : isPeak ? 'text-[#64748b]' : 'text-[#64748b]'
+                          <span className={`text-xs font-bold mt-2 transition-colors ${
+                            isHovered ? 'text-[#475569]' : isPeak ? 'text-[#475569]' : 'text-[#475569]'
                           }`}>
                             {month.slice(0, 3)}
                           </span>
@@ -2054,12 +2029,12 @@ export default function App() {
                 </div>
 
                 {/* Footer notes */}
-                <div className="flex items-center justify-between pt-3 text-xs text-[#64748b]">
+                <div className="flex items-center justify-between pt-3 text-xs text-[#475569]">
                   <span className="hidden sm:inline">Klik batang untuk melihat kegiatan bulan itu</span>
                   <button 
                     type="button"
                     onClick={() => setCurrentMenu('rekapitulasi')}
-                    className="text-[#2563eb] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[32px] text-[#1d4ed8] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Lihat Rekap Lengkap</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -2077,7 +2052,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setCurrentMenu('search')}
-                    className="text-xs font-bold text-[#64748b] hover:underline cursor-pointer"
+                    className="min-h-[32px] text-xs font-bold text-[#475569] hover:underline cursor-pointer"
                   >
                     Cari Kegiatan →
                   </button>
@@ -2099,16 +2074,16 @@ export default function App() {
                       className="py-2.5 px-2 flex items-start justify-between gap-3 group cursor-pointer hover:bg-[#ffffff] rounded-2xl transition-colors"
                     >
                       <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <div className="text-[11px] font-bold bg-[#f1f5f9] text-[#475569] border border-[#e2e8f0] rounded-md px-1.5 py-0.5 mt-0.5 shrink-0">
+                        <div className="text-xs font-bold bg-[#f1f5f9] text-[#475569] border border-[#e2e8f0] rounded-md px-1.5 py-0.5 mt-0.5 shrink-0">
                           #{cleanNomor(item.nomor)}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-bold text-[#0f172a] text-xs sm:text-sm line-clamp-1 group-hover:text-[#64748b] transition-colors">
+                          <p className="font-bold text-[#0f172a] text-xs sm:text-sm line-clamp-1 group-hover:text-[#475569] transition-colors">
                             {item.kegiatan}
                           </p>
-                          <div className="flex items-center gap-1.5 text-[11px] text-[#64748b] mt-0.5 font-medium min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs text-[#475569] mt-0.5 font-medium min-w-0">
                             <span className="flex items-center gap-1 whitespace-nowrap shrink-0">
-                              <Calendar className="w-3 h-3 text-[#64748b]" />
+                              <Calendar className="w-3 h-3 text-[#475569]" />
                               {item.tanggal_formatted || item.tanggal}
                             </span>
                             <span className="shrink-0">•</span>
@@ -2125,7 +2100,7 @@ export default function App() {
                             e.stopPropagation();
                             copyReport(item);
                           }}
-                          className="p-1.5 rounded-full border border-[#cbd5e1] hover:border-[#64748b] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#64748b] transition-colors cursor-pointer shadow-xs"
+                          className="p-1.5 rounded-full border border-[#cbd5e1] hover:border-[#475569] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#475569] transition-colors cursor-pointer shadow-xs"
                           title="Salin WA"
                         >
                           {copyStatus[item.id] ? <Check className="w-3.5 h-3.5 text-[#216950]" /> : <Copy className="w-3.5 h-3.5" />}
@@ -2161,50 +2136,22 @@ export default function App() {
           <div className="space-y-4 page-transition">
             
             {/* Filter Card */}
-            <GlassCard className="invo-card p-4 sm:p-5 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <div className="px-1 sm:px-2 py-2">
               
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={goBack}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-sans font-semibold text-[#64748b] bg-[#f1f5f9] hover:bg-[#f1f5f9] rounded-full border border-[#cbd5e1] transition-colors cursor-pointer select-none"
-                    title="Kembali"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Kembali</span>
-                  </button>
-                  <div>
-                    <h3 className="text-base sm:text-lg font-heading font-black text-[#0f172a] leading-tight">
-                      Rekapitulasi Kegiatan
-                    </h3>
-                    <p className="text-[11px] font-sans text-[#64748b]">
-                      Tabel data interaktif seluruh penugasan liputan pimpinan Kementerian PKP.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {activeFiltersCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={resetRekapFilters}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-sans font-semibold rounded-full border border-[#f9cccc] bg-[#fdf2f2] text-[#ef4444] hover:bg-[#FFE0E4] transition-colors cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Atur Ulang ({activeFiltersCount})</span>
-                    </button>
-                  )}
-
-                  <button
-                    onClick={exportCSV}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-sans font-bold rounded-full bg-[#dbeafe] text-[#1e40af] hover:bg-[#1d4ed8] shadow-xs hover:shadow transition-all cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Ekspor CSV</span>
-                  </button>
-                </div>
-              </div>
+              <PageToolbar
+                className="mb-3"
+                onBack={goBack}
+                title="Rekapitulasi Kegiatan"
+                subtitle="Seluruh penugasan liputan pimpinan PKP"
+                actions={[
+                  [
+                    ...(activeFiltersCount > 0
+                      ? [{ label: `Atur ulang (${activeFiltersCount})`, onSelect: resetRekapFilters }]
+                      : []),
+                    { label: 'Ekspor CSV', onSelect: exportCSV },
+                  ],
+                ]}
+              />
 
               {/* Table search input (glisse SearchField) */}
               <div className="mb-3">
@@ -2221,475 +2168,130 @@ export default function App() {
               {/* Filter controls with clear initial labels */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 
-                {/* 1. Multi-Select Bulan */}
-                <div className="relative" ref={monthPickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMonthPickerOpen(!isMonthPickerOpen);
-                      setIsNewsStatusPickerOpen(false);
-                      setIsVideoStatusPickerOpen(false);
-                      setIsProvincePickerOpen(false);
-                      setIsOfficerPickerOpen(false);
-                    }}
-                    className={`w-full bg-white hover:bg-[#ffffff] border rounded-full px-3 py-1.5 text-xs font-sans font-medium flex items-center justify-between text-left transition-colors cursor-pointer ${
-                      selectedMonths.length > 0 ? 'border-[#64748b] bg-[#f1f5f9] text-[#64748b] font-bold' : 'border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {selectedMonths.length === 0
-                        ? 'Bulan: Semua'
-                        : selectedMonths.length === 1
-                        ? `Bulan: ${selectedMonths[0]}`
-                        : `Bulan: ${selectedMonths.length} Terpilih`}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-[#64748b] shrink-0 ml-1 transition-transform duration-200 ${isMonthPickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
+                {/* Bulan: multi-select (each pick toggles a month) */}
+                <FilterCombo
+                  label="Filter bulan"
+                  active={selectedMonths.length > 0}
+                  value={null}
+                  placeholder={
+                    selectedMonths.length === 0 ? 'Bulan: Semua'
+                      : selectedMonths.length === 1 ? `Bulan: ${selectedMonths[0]}`
+                      : `Bulan: ${selectedMonths.length} terpilih`
+                  }
+                  items={[
+                    { value: '__all', label: 'Semua bulan' },
+                    ...QUARTERS.map(([id, months]) => ({ value: id, label: `${id} · ${months[0]} – ${months[2]}` })),
+                    ...activeMonths.map(m => ({
+                      value: m,
+                      label: `${selectedMonths.includes(m) ? '✓ ' : ''}${m} (${monthCounts[m] || 0})`,
+                    })),
+                  ]}
+                  onChange={(v) => {
+                    if (!v) return;
+                    const quarter = QUARTERS.find(q => q[0] === v);
+                    if (v === '__all') setSelectedMonths([]);
+                    else if (quarter) selectQuarter(quarter[1]);
+                    else toggleMonth(v);
+                  }}
+                />
 
-                  {isMonthPickerOpen && (
-                    <div className="absolute left-0 mt-1.5 w-72 bg-white rounded-2xl border border-[#e2e8f0] p-3 z-30 shadow-xs popover-motion origin-top-left">
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0] text-xs font-sans">
-                        <span className="font-heading font-bold text-[#0f172a] uppercase tracking-wider text-[11px]">Pilih Bulan</span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedMonths([])}
-                          className="text-[#64748b] hover:underline font-bold text-[11px]"
-                        >
-                          Pilih Semua
-                        </button>
-                      </div>
+                <FilterCombo
+                  label="Filter status berita"
+                  active={selectedNewsStatus !== 'all'}
+                  value={selectedNewsStatus}
+                  items={[
+                    { value: 'all', label: 'Berita: Semua' },
+                    { value: 'with_news', label: `Berita: Ada (${totalBerita})` },
+                    { value: 'no_news', label: `Berita: Belum ada (${activities.length - totalBerita})` },
+                  ]}
+                  onChange={(v) => setSelectedNewsStatus(v || 'all')}
+                />
 
-                      {/* Quarters */}
-                      <div className="grid grid-cols-4 gap-1 mb-2">
-                        {[['Q1', ['Januari', 'Februari', 'Maret']], ['Q2', ['April', 'Mei', 'Juni']], ['Q3', ['Juli', 'Agustus', 'September']], ['Q4', ['Oktober', 'November', 'Desember']]].map(([label, qMonths]) => (
-                          <button
-                            key={label}
-                            type="button"
-                            onClick={() => selectQuarter(qMonths)}
-                            className="px-2 py-1 text-[10px] font-sans font-bold rounded-full bg-[#ffffff] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#64748b] border border-[#e2e8f0] transition-colors"
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
+                <FilterCombo
+                  label="Filter status video"
+                  active={selectedVideoStatus !== 'all'}
+                  value={selectedVideoStatus}
+                  items={[
+                    { value: 'all', label: 'Video: Semua' },
+                    { value: 'with_video', label: `Video: Ada (${totalVideo})` },
+                    { value: 'no_video', label: `Video: Belum ada (${activities.length - totalVideo})` },
+                  ]}
+                  onChange={(v) => setSelectedVideoStatus(v || 'all')}
+                />
 
-                      {/* Checkboxes */}
-                      <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
-                        {activeMonths.map(month => (
-                          <label
-                            key={month}
-                            className="flex items-center justify-between px-2.5 py-1.5 rounded-2xl hover:bg-[#ffffff] cursor-pointer text-xs font-sans select-none"
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={selectedMonths.includes(month)}
-                                onChange={() => toggleMonth(month)}
-                                className="h-3.5 w-3.5 rounded text-[#64748b] border-[#e2e8f0] accent-[#2563eb]"
-                              />
-                              <span className={selectedMonths.includes(month) ? 'font-bold text-[#64748b]' : 'text-[#0f172a]'}>
-                                {month}
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-[#64748b] font-sans bg-[#ffffff] px-2 py-0.5 rounded-full">
-                              {monthCounts[month] || 0}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <FilterCombo
+                  label="Filter wilayah"
+                  active={selectedProvince !== 'all'}
+                  value={selectedProvince}
+                  items={[
+                    { value: 'all', label: 'Wilayah: Semua' },
+                    ...provinces.map(prov => ({ value: prov, label: `${prov} (${provinceCounts[prov] || 0})` })),
+                  ]}
+                  onChange={(v) => setSelectedProvince(v || 'all')}
+                />
 
-                {/* 2. Status Berita */}
-                <div className="relative" ref={newsStatusPickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNewsStatusPickerOpen(!isNewsStatusPickerOpen);
-                      setIsMonthPickerOpen(false);
-                      setIsVideoStatusPickerOpen(false);
-                      setIsProvincePickerOpen(false);
-                      setIsOfficerPickerOpen(false);
-                    }}
-                    className={`w-full bg-white hover:bg-[#ffffff] border rounded-full px-3 py-1.5 text-xs font-sans font-medium flex items-center justify-between text-left transition-colors cursor-pointer ${
-                      selectedNewsStatus !== 'all' ? 'border-[#64748b] bg-[#f1f5f9] text-[#64748b] font-bold' : 'border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {selectedNewsStatus === 'all'
-                        ? 'Berita: Semua'
-                        : selectedNewsStatus === 'with_news'
-                        ? `Berita: Ada (${totalBerita})`
-                        : 'Berita: Belum Ada'}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-[#64748b] shrink-0 ml-1 transition-transform duration-200 ${isNewsStatusPickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {isNewsStatusPickerOpen && (
-                    <div className="absolute left-0 mt-1.5 w-60 bg-white rounded-2xl border border-[#e2e8f0] p-2 z-30 shadow-xs popover-motion origin-top-left">
-                      <div className="px-2.5 py-1.5 font-heading font-bold text-[10px] text-[#64748b] uppercase tracking-wider border-b border-[#e2e8f0] mb-1">
-                        Status Rilis Berita
-                      </div>
-                      <div className="space-y-0.5">
-                        {[
-                          { id: 'all', label: 'Semua Status Berita', count: null, desc: 'Tampilkan seluruh kegiatan' },
-                          { id: 'with_news', label: 'Berita Tercantum', count: totalBerita, desc: 'Rilis pers resmi sudah terbit' },
-                          { id: 'no_news', label: 'Belum Ada Berita', count: activities.length - totalBerita, desc: 'Belum terbit rilis pers' }
-                        ].map(opt => {
-                          const isSelected = selectedNewsStatus === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedNewsStatus(opt.id);
-                                setIsNewsStatusPickerOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-xs transition-colors text-left cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                                  : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                              }`}
-                            >
-                              <div>
-                                <div className="flex items-center gap-1.5 font-sans">
-                                  <span>{opt.label}</span>
-                                  {opt.count !== null && (
-                                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                                      isSelected ? 'bg-[#dbeafe] text-[#1e40af]' : 'bg-[#f1f5f9] text-[#0f172a]'
-                                    }`}>
-                                      {opt.count}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className={`text-[10px] font-sans ${isSelected ? 'text-[#64748b]/80' : 'text-[#64748b]'}`}>{opt.desc}</div>
-                              </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0 ml-2" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. Status Video */}
-                <div className="relative" ref={videoStatusPickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsVideoStatusPickerOpen(!isVideoStatusPickerOpen);
-                      setIsMonthPickerOpen(false);
-                      setIsNewsStatusPickerOpen(false);
-                      setIsProvincePickerOpen(false);
-                      setIsOfficerPickerOpen(false);
-                    }}
-                    className={`w-full bg-white hover:bg-[#ffffff] border rounded-full px-3 py-1.5 text-xs font-sans font-medium flex items-center justify-between text-left transition-colors cursor-pointer ${
-                      selectedVideoStatus !== 'all' ? 'border-[#64748b] bg-[#f1f5f9] text-[#64748b] font-bold' : 'border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {selectedVideoStatus === 'all'
-                        ? 'Video: Semua'
-                        : selectedVideoStatus === 'with_video'
-                        ? `Video: Ada (${totalVideo})`
-                        : 'Video: Belum Ada'}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-[#64748b] shrink-0 ml-1 transition-transform duration-200 ${isVideoStatusPickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {isVideoStatusPickerOpen && (
-                    <div className="absolute left-0 mt-1.5 w-60 bg-white rounded-2xl border border-[#e2e8f0] p-2 z-30 shadow-xs popover-motion origin-top-left">
-                      <div className="px-2.5 py-1.5 font-heading font-bold text-[10px] text-[#64748b] uppercase tracking-wider border-b border-[#e2e8f0] mb-1">
-                        Status Tautan Video
-                      </div>
-                      <div className="space-y-0.5">
-                        {[
-                          { id: 'all', label: 'Semua Status Video', count: null, desc: 'Tampilkan seluruh liputan' },
-                          { id: 'with_video', label: 'Video Tercantum', count: totalVideo, desc: 'Dokumentasi video tersedia' },
-                          { id: 'no_video', label: 'Belum Ada Video', count: activities.length - totalVideo, desc: 'Belum ada tautan video' }
-                        ].map(opt => {
-                          const isSelected = selectedVideoStatus === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                setSelectedVideoStatus(opt.id);
-                                setIsVideoStatusPickerOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-xs transition-colors text-left cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                                  : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                              }`}
-                            >
-                              <div>
-                                <div className="flex items-center gap-1.5 font-sans">
-                                  <span>{opt.label}</span>
-                                  {opt.count !== null && (
-                                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                                      isSelected ? 'bg-[#dbeafe] text-[#1e40af]' : 'bg-[#f1f5f9] text-[#0f172a]'
-                                    }`}>
-                                      {opt.count}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className={`text-[10px] font-sans ${isSelected ? 'text-[#64748b]/80' : 'text-[#64748b]'}`}>{opt.desc}</div>
-                              </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0 ml-2" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. Provinsi */}
-                <div className="relative" ref={provincePickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProvincePickerOpen(!isProvincePickerOpen);
-                      setIsMonthPickerOpen(false);
-                      setIsNewsStatusPickerOpen(false);
-                      setIsVideoStatusPickerOpen(false);
-                      setIsOfficerPickerOpen(false);
-                    }}
-                    className={`w-full bg-white hover:bg-[#ffffff] border rounded-full px-3 py-1.5 text-xs font-sans font-medium flex items-center justify-between text-left transition-colors cursor-pointer ${
-                      selectedProvince !== 'all' ? 'border-[#64748b] bg-[#f1f5f9] text-[#64748b] font-bold' : 'border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {selectedProvince === 'all' ? 'Wilayah: Semua' : `Wilayah: ${selectedProvince}`}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-[#64748b] shrink-0 ml-1 transition-transform duration-200 ${isProvincePickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {isProvincePickerOpen && (
-                    <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 bg-white rounded-2xl border border-[#e2e8f0] p-3 z-30 shadow-xs popover-motion origin-top-left sm:origin-top-right">
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0] text-xs font-sans">
-                        <div>
-                          <span className="font-heading font-bold text-[#0f172a] uppercase tracking-wider block text-[11px]">Filter Wilayah</span>
-                          <span className="text-[10px] text-[#64748b]">{provinces.length} provinsi tercatat</span>
-                        </div>
-                        {selectedProvince !== 'all' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedProvince('all');
-                              setIsProvincePickerOpen(false);
-                            }}
-                            className="text-[#64748b] hover:underline font-bold text-[11px]"
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Mini search for province */}
-                      <div className="relative mb-2">
-                        <Search className="w-3.5 h-3.5 text-[#64748b] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={provinceSearch}
-                          onChange={(e) => setProvinceSearch(e.target.value)}
-                          placeholder="Cari provinsi..."
-                          className="w-full pl-8 pr-7 py-1 text-xs bg-[#ffffff] focus:bg-white border border-[#e2e8f0] focus:border-[#64748b] rounded-full focus:outline-none font-sans"
-                        />
-                        {provinceSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setProvinceSearch('')}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a]"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="space-y-0.5 max-h-52 overflow-y-auto pr-1">
-                        {/* Option 'Semua Wilayah' */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedProvince('all');
-                            setIsProvincePickerOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-2xl text-xs font-sans transition-colors text-left cursor-pointer border ${
-                            selectedProvince === 'all'
-                              ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                              : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                          }`}
-                        >
-                          <span>Semua Wilayah</span>
-                          {selectedProvince === 'all' && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0 ml-2" />}
-                        </button>
-
-                        {filteredProvinces.map(p => {
-                          const isSelected = selectedProvince === p;
-                          const count = provinceCounts[p] || 0;
-                          return (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => {
-                                setSelectedProvince(p);
-                                setIsProvincePickerOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-2xl text-xs font-sans transition-colors text-left cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                                  : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                              }`}
-                            >
-                              <div className="flex items-center gap-1.5 truncate">
-                                <MapPin className={`w-3 h-3 shrink-0 ${isSelected ? 'text-[#64748b]' : 'text-[#64748b]'}`} />
-                                <span className="truncate">{p}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                  isSelected ? 'bg-[#dbeafe] text-[#1e40af]' : 'bg-[#f1f5f9] text-[#0f172a]'
-                                }`}>
-                                  {count}
-                                </span>
-                                {isSelected && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0" />}
-                              </div>
-                            </button>
-                          );
-                        })}
-                        {filteredProvinces.length === 0 && (
-                          <div className="text-center py-4 text-xs font-sans text-[#64748b]">
-                            Provinsi tidak ditemukan
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 5. Multi-Select Petugas */}
-                <div className="relative" ref={officerPickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOfficerPickerOpen(!isOfficerPickerOpen);
-                      setIsMonthPickerOpen(false);
-                      setIsNewsStatusPickerOpen(false);
-                      setIsVideoStatusPickerOpen(false);
-                      setIsProvincePickerOpen(false);
-                    }}
-                    className={`w-full bg-white hover:bg-[#ffffff] border rounded-full px-3 py-1.5 text-xs font-sans font-medium flex items-center justify-between text-left transition-colors cursor-pointer ${
-                      selectedOfficers.length > 0 ? 'border-[#e2e8f0] bg-[#f1f5f9] text-[#0f172a] font-bold' : 'border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {selectedOfficers.length === 0
-                        ? 'Petugas: Semua'
-                        : selectedOfficers.length === 1
-                        ? `Petugas: ${selectedOfficers[0]}`
-                        : `Petugas: ${selectedOfficers.length} Terpilih`}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 shrink-0 ml-1 transition-transform duration-200 ${
-                      selectedOfficers.length > 0 ? 'text-[#0f172a]' : 'text-[#64748b]'
-                    } ${isOfficerPickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {isOfficerPickerOpen && (
-                    <div className="absolute right-0 mt-1.5 w-72 bg-white rounded-2xl border border-[#e2e8f0] p-3 z-30 shadow-xs popover-motion origin-top-right">
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#e2e8f0] text-xs font-sans">
-                        <div>
-                          <span className="font-heading font-bold text-[#0f172a] uppercase tracking-wider block text-[11px]">Filter Personil Tim</span>
-                          <span className="text-[10px] text-[#64748b]">Harus bertugas bersama</span>
-                        </div>
-                        {selectedOfficers.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedOfficers([])}
-                            className="text-[#0f172a] hover:underline font-bold text-[11px]"
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-
-                      <input
-                        type="text"
-                        placeholder="Cari nama personil..."
-                        value={officerSearch}
-                        onChange={(e) => setOfficerSearch(e.target.value)}
-                        className="w-full pl-3 pr-2 py-1.5 mb-2 bg-[#ffffff] focus:bg-white border border-[#e2e8f0] rounded-full text-[#0f172a] text-xs font-sans focus:border-[#e2e8f0] focus:outline-none transition-all"
-                      />
-
-                      <div className="space-y-0.5 max-h-48 overflow-y-auto pr-1">
-                        {officerStats
-                          .filter(o => o.name.toLowerCase().includes(officerSearch.toLowerCase()))
-                          .map(officer => (
-                            <label
-                              key={officer.name}
-                              className="flex items-center justify-between px-2.5 py-1.5 rounded-2xl hover:bg-[#ffffff] cursor-pointer text-xs font-sans select-none"
-                            >
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedOfficers.includes(officer.name)}
-                                  onChange={() => toggleOfficer(officer.name)}
-                                  className="h-3.5 w-3.5 rounded text-[#0f172a] border-[#e2e8f0] accent-[#2563eb]"
-                                />
-                                <span className={selectedOfficers.includes(officer.name) ? 'font-bold text-[#0f172a]' : 'text-[#0f172a]'}>
-                                  {officer.name}
-                                </span>
-                              </div>
-                              <span className="text-[10px] text-[#64748b] font-sans bg-[#ffffff] px-2 py-0.5 rounded-full">
-                                {officer.count}
-                              </span>
-                            </label>
-                          ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {/* Petugas: multi-select (only activities with all chosen people) */}
+                <FilterCombo
+                  label="Filter petugas"
+                  active={selectedOfficers.length > 0}
+                  value={null}
+                  placeholder={
+                    selectedOfficers.length === 0 ? 'Petugas: Semua'
+                      : selectedOfficers.length === 1 ? `Petugas: ${selectedOfficers[0]}`
+                      : `Petugas: ${selectedOfficers.length} terpilih`
+                  }
+                  items={[
+                    { value: '__all', label: 'Semua petugas' },
+                    ...officerStats.map(o => ({
+                      value: o.name,
+                      label: `${selectedOfficers.includes(o.name) ? '✓ ' : ''}${o.name} (${o.count})`,
+                    })),
+                  ]}
+                  onChange={(v) => {
+                    if (!v) return;
+                    if (v === '__all') setSelectedOfficers([]);
+                    else toggleOfficer(v);
+                  }}
+                />
 
               </div>
 
               {/* Active Filter Chips */}
               {(selectedMonths.length > 0 || selectedOfficers.length > 0 || selectedProvince !== 'all' || selectedNewsStatus !== 'all' || selectedVideoStatus !== 'all') && (
                 <div className="flex items-center gap-1.5 flex-wrap pt-3 mt-3 border-t border-[#e2e8f0] text-xs font-sans">
-                  <span className="text-[#64748b] uppercase tracking-wider text-[11px] font-bold">Filter aktif:</span>
+                  <span className="text-[#475569] uppercase tracking-wider text-xs font-bold">Filter aktif:</span>
 
                   {selectedMonths.map(m => (
-                    <span key={m} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1] font-semibold text-xs">
+                    <span key={m} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1] font-semibold text-xs">
                       Bulan: {m}
-                      <button type="button" onClick={() => toggleMonth(m)} className="hover:text-[#2563eb] cursor-pointer">
+                      <button type="button" onClick={() => toggleMonth(m)} className="hover:text-[#1d4ed8] cursor-pointer">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
                   ))}
 
                   {selectedProvince !== 'all' && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1] font-semibold text-xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1] font-semibold text-xs">
                       Wilayah: {selectedProvince}
-                      <button type="button" onClick={() => setSelectedProvince('all')} className="hover:text-[#2563eb] cursor-pointer">
+                      <button type="button" onClick={() => setSelectedProvince('all')} className="hover:text-[#1d4ed8] cursor-pointer">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
                   )}
 
                   {selectedNewsStatus !== 'all' && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1] font-semibold text-xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1] font-semibold text-xs">
                       Berita: {selectedNewsStatus === 'with_news' ? 'Tercantum' : 'Belum Ada'}
-                      <button type="button" onClick={() => setSelectedNewsStatus('all')} className="hover:text-[#2563eb] cursor-pointer">
+                      <button type="button" onClick={() => setSelectedNewsStatus('all')} className="hover:text-[#1d4ed8] cursor-pointer">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
                   )}
 
                   {selectedVideoStatus !== 'all' && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1] font-semibold text-xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1] font-semibold text-xs">
                       Video: {selectedVideoStatus === 'with_video' ? 'Tercantum' : 'Belum Ada'}
-                      <button type="button" onClick={() => setSelectedVideoStatus('all')} className="hover:text-[#2563eb] cursor-pointer">
+                      <button type="button" onClick={() => setSelectedVideoStatus('all')} className="hover:text-[#1d4ed8] cursor-pointer">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
@@ -2698,7 +2300,7 @@ export default function App() {
                   {selectedOfficers.map(name => (
                     <span key={name} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f1f5f9] text-[#0f172a] border border-[#e2e8f0] font-semibold text-xs">
                       {name}
-                      <button type="button" onClick={() => toggleOfficer(name)} className="hover:text-[#64748b] cursor-pointer">
+                      <button type="button" onClick={() => toggleOfficer(name)} className="hover:text-[#475569] cursor-pointer">
                         <X className="w-3 h-3" />
                       </button>
                     </span>
@@ -2721,83 +2323,43 @@ export default function App() {
                   <button
                     type="button"
                     onClick={resetRekapFilters}
-                    className="text-xs font-sans font-bold text-[#64748b] hover:underline ml-1 cursor-pointer"
+                    className="text-xs font-sans font-bold text-[#475569] hover:underline ml-1 cursor-pointer"
                   >
                     Atur Ulang Semua
                   </button>
                 </div>
               )}
 
-            </GlassCard>
+            </div>
 
             {/* Results Counter & Sort Selector Above Table */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 text-xs font-sans text-[#64748b]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 text-xs font-sans text-[#475569]">
               <p>
                 Menampilkan <span className="text-[#0f172a] font-heading font-black">{sortedRekapResults.length}</span> dari {activities.length} kegiatan
               </p>
 
               <div className="flex items-center gap-2">
                 {/* Sort Dropdown Selector */}
-                <div className="relative" ref={sortPickerRef}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSortPickerOpen(!isSortPickerOpen);
-                      setIsMonthPickerOpen(false);
-                      setIsNewsStatusPickerOpen(false);
-                      setIsVideoStatusPickerOpen(false);
-                      setIsProvincePickerOpen(false);
-                      setIsOfficerPickerOpen(false);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-sans font-semibold border transition-colors cursor-pointer select-none ${
-                      rekapSort.field !== DEFAULT_REKAP_SORT.field || rekapSort.direction !== DEFAULT_REKAP_SORT.direction
-                        ? 'bg-[#2563eb] border-[#2563eb] text-white shadow-xs'
-                        : 'bg-white hover:bg-[#ffffff] border-[#e2e8f0] text-[#0f172a]'
-                    }`}
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
-                    <span>Urutkan: <strong>{currentSortLabel}</strong></span>
-                    <ChevronDown className={`w-3 h-3 shrink-0 transition-transform duration-200 ${isSortPickerOpen ? 'rotate-180' : ''}`} />
-                  </button>
-
-                  {isSortPickerOpen && (
-                    <div className="absolute right-0 mt-1.5 w-64 bg-white rounded-2xl border border-[#e2e8f0] p-2 z-30 shadow-xs popover-motion origin-top-right">
-                      <div className="px-2.5 py-1.5 font-heading font-bold text-[10px] text-[#64748b] uppercase tracking-wider border-b border-[#e2e8f0] mb-1">
-                        Pilihan Urutan Data
-                      </div>
-                      <div className="space-y-0.5 max-h-64 overflow-y-auto">
-                        {SORT_OPTIONS.map(opt => {
-                          const isSelected = rekapSort.field === opt.field && rekapSort.direction === opt.direction;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                setRekapSort({ field: opt.field, direction: opt.direction });
-                                setIsSortPickerOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-xs font-sans transition-colors text-left cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                                  : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                              }`}
-                            >
-                              <span>{opt.label}</span>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0 ml-2" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <FilterCombo
+                  label="Urutkan tabel"
+                  className="glass-combo-sort"
+                  active={rekapSort.field !== DEFAULT_REKAP_SORT.field || rekapSort.direction !== DEFAULT_REKAP_SORT.direction}
+                  value={SORT_OPTIONS.find(o => o.field === rekapSort.field && o.direction === rekapSort.direction)?.id ?? null}
+                  placeholder={`Urutkan: ${currentSortLabel}`}
+                  items={SORT_OPTIONS.map(o => ({ value: o.id, label: o.label }))}
+                  onChange={(v) => {
+                    const opt = SORT_OPTIONS.find(o => o.id === v);
+                    if (opt) setRekapSort({ field: opt.field, direction: opt.direction });
+                  }}
+                />
               </div>
             </div>
 
             {/* Table Card (iFraldas Soft Elevation & Rounded Architecture) */}
             <GlassCard className="invo-card overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
-              <div className="overflow-x-auto max-h-[640px]">
-                <table className="w-full text-left text-xs border-collapse">
+              <div className="md:overflow-x-auto md:max-h-[640px]">
+                {!isPhone && (
+                <table className="rekap-table w-full text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10 bg-[#ffffff] border-b border-[#e2e8f0] text-[#0f172a] font-heading font-bold text-xs select-none">
                     <tr>
                       {/* No */}
@@ -2812,15 +2374,15 @@ export default function App() {
                             handleToggleSort('nomor');
                           }
                         }}
-                        className="py-3 px-3 w-14 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 w-14 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan nomor (1-N / N-1)"
                       >
                         <div className="inline-flex items-center gap-1 justify-center">
-                          <span className={rekapSort.field === 'nomor' ? 'text-[#64748b] font-black' : ''}>No</span>
+                          <span className={rekapSort.field === 'nomor' ? 'text-[#475569] font-black' : ''}>No</span>
                           {rekapSort.field === 'nomor' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2837,15 +2399,15 @@ export default function App() {
                             handleToggleSort('tanggal');
                           }
                         }}
-                        className="py-3 px-3 w-32 whitespace-nowrap cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 w-32 whitespace-nowrap cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan tanggal (Terbaru / Terlama)"
                       >
                         <div className="flex items-center gap-1">
-                          <span className={rekapSort.field === 'tanggal' ? 'text-[#64748b] font-black' : ''}>Tanggal</span>
+                          <span className={rekapSort.field === 'tanggal' ? 'text-[#475569] font-black' : ''}>Tanggal</span>
                           {rekapSort.field === 'tanggal' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2862,15 +2424,15 @@ export default function App() {
                             handleToggleSort('kegiatan');
                           }
                         }}
-                        className="py-3 px-3 min-w-[240px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 min-w-[240px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan nama kegiatan (A-Z / Z-A)"
                       >
                         <div className="flex items-center gap-1">
-                          <span className={rekapSort.field === 'kegiatan' ? 'text-[#64748b] font-black' : ''}>Nama Kegiatan</span>
+                          <span className={rekapSort.field === 'kegiatan' ? 'text-[#475569] font-black' : ''}>Nama Kegiatan</span>
                           {rekapSort.field === 'kegiatan' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2887,15 +2449,15 @@ export default function App() {
                             handleToggleSort('lokasi');
                           }
                         }}
-                        className="py-3 px-3 min-w-[150px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 min-w-[150px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan lokasi wilayah (A-Z / Z-A)"
                       >
                         <div className="flex items-center gap-1">
-                          <span className={rekapSort.field === 'lokasi' ? 'text-[#64748b] font-black' : ''}>Lokasi</span>
+                          <span className={rekapSort.field === 'lokasi' ? 'text-[#475569] font-black' : ''}>Lokasi</span>
                           {rekapSort.field === 'lokasi' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2912,15 +2474,15 @@ export default function App() {
                             handleToggleSort('petugas');
                           }
                         }}
-                        className="py-3 px-3 min-w-[160px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 min-w-[160px] cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan nama petugas (A-Z / Z-A)"
                       >
                         <div className="flex items-center gap-1">
-                          <span className={rekapSort.field === 'petugas' ? 'text-[#64748b] font-black' : ''}>Petugas</span>
+                          <span className={rekapSort.field === 'petugas' ? 'text-[#475569] font-black' : ''}>Petugas</span>
                           {rekapSort.field === 'petugas' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2937,15 +2499,15 @@ export default function App() {
                             handleToggleSort('berita');
                           }
                         }}
-                        className="py-3 px-3 w-28 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 w-28 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan status berita (Ada / Tidak Ada)"
                       >
                         <div className="inline-flex items-center gap-1 justify-center">
-                          <span className={rekapSort.field === 'berita' ? 'text-[#64748b] font-black' : ''}>Berita</span>
+                          <span className={rekapSort.field === 'berita' ? 'text-[#475569] font-black' : ''}>Berita</span>
                           {rekapSort.field === 'berita' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2962,15 +2524,15 @@ export default function App() {
                             handleToggleSort('video');
                           }
                         }}
-                        className="py-3 px-3 w-28 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                        className="py-3 px-3 w-28 text-center cursor-pointer hover:bg-[#f1f5f9]/50 transition-colors group/th focus-visible:outline-2 focus-visible:outline-[#475569]"
                         title="Klik untuk mengurutkan status video (Ada / Tidak Ada)"
                       >
                         <div className="inline-flex items-center gap-1 justify-center">
-                          <span className={rekapSort.field === 'video' ? 'text-[#64748b] font-black' : ''}>Video</span>
+                          <span className={rekapSort.field === 'video' ? 'text-[#475569] font-black' : ''}>Video</span>
                           {rekapSort.field === 'video' ? (
-                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#64748b]" /> : <ArrowDown className="w-3 h-3 text-[#64748b]" />
+                            rekapSort.direction === 'asc' ? <ArrowUp className="w-3 h-3 text-[#475569]" /> : <ArrowDown className="w-3 h-3 text-[#475569]" />
                           ) : (
-                            <ArrowUpDown className="w-2.5 h-2.5 text-[#64748b] opacity-40 group-hover/th:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-2.5 h-2.5 text-[#475569] opacity-40 group-hover/th:opacity-100 transition-opacity" />
                           )}
                         </div>
                       </th>
@@ -2995,20 +2557,20 @@ export default function App() {
                               setSelectedDetailItem(item);
                             }
                           }}
-                          className="hover:bg-[#f1f5f9]/20 cursor-pointer transition-colors group focus-visible:outline-2 focus-visible:outline-[#64748b]"
+                          className="hover:bg-[#f1f5f9]/20 cursor-pointer transition-colors group focus-visible:outline-2 focus-visible:outline-[#475569]"
                         >
                           <td className="py-2.5 px-3 text-center">
-                            <span className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#64748b] font-heading font-black text-xs inline-block">
+                            <span className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] font-heading font-black text-xs inline-block">
                               #{cleanNomor(item.nomor)}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap font-sans text-xs text-[#64748b]">
+                          <td className="py-2.5 px-3 whitespace-nowrap font-sans text-xs text-[#475569]">
                             {item.tanggal_formatted || item.tanggal}
                           </td>
-                          <td className="py-2.5 px-3 font-sans font-semibold text-xs text-[#0f172a] leading-snug group-hover:text-[#64748b] transition-colors">
+                          <td className="py-2.5 px-3 font-sans font-semibold text-xs text-[#0f172a] leading-snug group-hover:text-[#475569] transition-colors">
                             {item.kegiatan}
                           </td>
-                          <td className="py-2.5 px-3 font-sans text-xs text-[#64748b]">
+                          <td className="py-2.5 px-3 font-sans text-xs text-[#475569]">
                             {item.lokasi || '-'}
                           </td>
                           
@@ -3023,10 +2585,10 @@ export default function App() {
                                     e.stopPropagation();
                                     toggleOfficer(o);
                                   }}
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-sans cursor-pointer transition-colors border ${
+                                  className={`px-2 py-0.5 rounded-full text-xs font-sans cursor-pointer transition-colors border ${
                                     selectedOfficers.includes(o)
                                       ? 'bg-[#f1f5f9] text-[#0f172a] border-[#e2e8f0] font-bold'
-                                      : 'bg-[#ffffff] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#64748b] border-[#e2e8f0]'
+                                      : 'bg-[#ffffff] hover:bg-[#f1f5f9] text-[#0f172a] hover:text-[#475569] border-[#e2e8f0]'
                                   }`}
                                   title="Klik untuk memfilter personil ini"
                                   aria-label={`Filter kegiatan petugas ${o}`}
@@ -3040,14 +2602,14 @@ export default function App() {
                                     e.stopPropagation();
                                     setSelectedDetailItem(item);
                                   }}
-                                  className="px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
+                                  className="px-2 py-0.5 rounded-full text-xs font-sans font-bold bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1] hover:bg-[#f1f5f9] transition-colors cursor-pointer"
                                   title={item.petugas.slice(2).join(', ')}
                                 >
                                   +{item.petugas.length - 2}
                                 </button>
                               )}
                               {item.petugas.length === 0 && (
-                                <span className="text-[#64748b] italic font-sans text-[10px]">-</span>
+                                <span className="text-[#475569] italic font-sans text-xs">-</span>
                               )}
                             </div>
                           </td>
@@ -3061,19 +2623,19 @@ export default function App() {
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
                                 title={item.judul_berita || 'Buka rilis resmi pkp.go.id'}
-                                className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-[#216950] bg-[#eff6ff] hover:bg-[#DCFCE7] border border-[#bfdbfe] px-2.5 py-0.5 rounded-full transition-colors"
+                                className="inline-flex items-center gap-1 font-sans text-xs font-bold text-[#216950] bg-[#eff6ff] hover:bg-[#DCFCE7] border border-[#bfdbfe] px-2.5 py-0.5 rounded-full transition-colors"
                               >
                                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                                 <span>Tercantum</span>
                               </a>
                             ) : item.ada_berita ? (
-                              <span className="inline-flex items-center gap-1 font-sans text-[10px] font-semibold text-[#a65a12] bg-[#fef7ef] border border-[#fcdbb8] px-2 py-0.5 rounded-full">
+                              <span className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-[#a65a12] bg-[#fef7ef] border border-[#fcdbb8] px-2 py-0.5 rounded-full">
                                 <AlertCircle className="w-3 h-3 text-[#a65a12] shrink-0" />
                                 <span>Perlu Cek</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-sans text-[10px] text-[#64748b] px-2 py-0.5">
-                                <Minus className="w-3 h-3 text-[#64748b] shrink-0" />
+                              <span className="inline-flex items-center gap-1 font-sans text-xs text-[#475569] px-2 py-0.5">
+                                <Minus className="w-3 h-3 text-[#475569] shrink-0" />
                                 <span>Tidak Ada</span>
                               </span>
                             )}
@@ -3090,7 +2652,7 @@ export default function App() {
                                       href={vUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-0.5 font-sans font-bold text-[10px] text-[#64748b] bg-[#f1f5f9] border border-[#cbd5e1] hover:bg-[#f1f5f9] px-2 py-0.5 rounded-full transition-colors"
+                                      className="inline-flex items-center gap-0.5 font-sans font-bold text-xs text-[#475569] bg-[#f1f5f9] border border-[#cbd5e1] hover:bg-[#f1f5f9] px-2 py-0.5 rounded-full transition-colors"
                                       title={`Video ${idx + 1}: ${vUrl}`}
                                     >
                                       <Video className="w-2.5 h-2.5" />
@@ -3105,7 +2667,7 @@ export default function App() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 font-sans font-bold text-[10px] text-[#64748b] bg-[#f1f5f9] border border-[#cbd5e1] hover:bg-[#f1f5f9] px-2.5 py-0.5 rounded-full transition-colors"
+                                  className="inline-flex items-center gap-1 font-sans font-bold text-xs text-[#475569] bg-[#f1f5f9] border border-[#cbd5e1] hover:bg-[#f1f5f9] px-2.5 py-0.5 rounded-full transition-colors"
                                   title="Buka tautan video liputan"
                                 >
                                   <Video className="w-3 h-3" />
@@ -3114,13 +2676,13 @@ export default function App() {
                                 </a>
                               )
                             ) : videoNeedsCheck ? (
-                              <span className="inline-flex items-center gap-1 font-sans text-[10px] font-semibold text-[#a65a12] bg-[#fef7ef] border border-[#fcdbb8] px-2 py-0.5 rounded-full">
+                              <span className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-[#a65a12] bg-[#fef7ef] border border-[#fcdbb8] px-2 py-0.5 rounded-full">
                                 <AlertCircle className="w-3 h-3 text-[#a65a12]" />
                                 <span>Perlu Cek</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-sans text-[10px] text-[#64748b] px-2 py-0.5">
-                                <Minus className="w-3 h-3 text-[#64748b]" />
+                              <span className="inline-flex items-center gap-1 font-sans text-xs text-[#475569] px-2 py-0.5">
+                                <Minus className="w-3 h-3 text-[#475569]" />
                                 <span>Tidak Ada</span>
                               </span>
                             )}
@@ -3130,8 +2692,42 @@ export default function App() {
                     })}
                   </tbody>
                 </table>
+                )}
+
+                {/* Phones: one card row per activity instead of a sideways-scrolling table */}
+                {isPhone && (
+                <ul className="divide-y divide-[#e2e8f0]">
+                  {sortedRekapResults.slice(0, rekapVisible).map(item => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDetailItem(item)}
+                        className="w-full text-left px-4 py-3.5 flex flex-col gap-1.5 active:bg-white/70 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 text-xs text-[#475569]">
+                          <span className="font-bold px-2 py-0.5 rounded-md bg-[#dbeafe] text-[#1e40af]">#{cleanNomor(item.nomor)}</span>
+                          <span className="font-semibold">{item.tanggal_formatted || item.tanggal}</span>
+                        </span>
+                        <span className="text-[15px] font-bold leading-snug text-[#0f172a]">{item.kegiatan}</span>
+                        <span className="text-xs text-[#475569]">{item.lokasi || 'Lokasi belum tercatat'}</span>
+                        <span className="text-xs text-[#475569]">
+                          {item.petugas.join(', ') || 'Petugas belum tercatat'}
+                        </span>
+                        <span className="flex flex-wrap gap-1.5 pt-0.5">
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${item.ada_berita ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#475569]'}`}>
+                            {item.ada_berita ? '✓ Berita' : 'Belum ada berita'}
+                          </span>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${item.ada_video ? 'bg-[#dbeafe] text-[#1e40af]' : 'bg-[#f1f5f9] text-[#475569]'}`}>
+                            {item.ada_video ? '✓ Video' : 'Belum ada video'}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                )}
                 {rekapVisible < sortedRekapResults.length && (
-                  <div ref={rekapSentinelRef} className="py-4 text-center text-xs text-[#94a3b8]">
+                  <div ref={rekapSentinelRef} className="py-4 text-center text-xs text-[#64748b]">
                     Memuat {Math.min(REKAP_CHUNK * 2, sortedRekapResults.length - rekapVisible)} baris berikutnya…
                   </div>
                 )}
@@ -3147,37 +2743,19 @@ export default function App() {
         {/* ======================================================== */}
         {currentMenu === 'tim' && (
           <div className="space-y-4 page-transition">
-            <GlassCard className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-[#e2e8f0]">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={goBack}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-sans font-semibold text-[#64748b] bg-[#f1f5f9] hover:bg-[#f1f5f9] rounded-full border border-[#cbd5e1] transition-colors cursor-pointer select-none"
-                    title="Kembali"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Kembali</span>
-                  </button>
-                  <div>
-                    <h3 className="text-base sm:text-lg font-heading font-black text-[#0f172a] leading-tight">
-                      Tim Peliputan
-                    </h3>
-                    <p className="text-[11px] font-sans text-[#64748b]">
-                      Arsip personil liputan Biro Komunikasi Publik PKP
-                    </p>
-                  </div>
-                </div>
-                <div className="font-sans text-xs font-bold bg-[#f1f5f9] text-[#0f172a] border border-[#e2e8f0] px-3.5 py-1.5 rounded-full self-start sm:self-auto shadow-xs">
-                  Total {officerStats.length} Personil
-                </div>
-              </div>
+            <div className="px-1 sm:px-2 py-2">
+              <PageToolbar
+                className="mb-4"
+                onBack={goBack}
+                title="Tim Peliputan"
+                subtitle={`${officerStats.length} personil Biro Komunikasi Publik PKP`}
+              />
 
               {/* 25 Personil Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
                 {officerStats.map((officer, index) => {
                   const peakM = officerPeakMonths[officer.name] || 'Juli';
-                  const palette = [['#2563eb','#dbeafe'],['#334155','#e2e8f0'],['#b45309','#fef3c7']];
+                  const palette = [['#1d4ed8','#dbeafe'],['#334155','#e2e8f0'],['#b45309','#fef3c7']];
                   const [accent, soft] = palette[index % palette.length];
                   const maxCount = officerStats[0]?.count || 1;
                   const medal = ['#fbe1a0', '#e2e7ed', '#f8d3b8'][index];
@@ -3202,7 +2780,7 @@ export default function App() {
                           </div>
                           <div className="min-w-0">
                             <h4 className="text-[15px] font-extrabold text-[#0f172a] truncate">{officer.name}</h4>
-                            <p className="text-xs text-[#64748b]">Paling aktif: <span className="font-bold" style={{ color: accent }}>{peakM}</span></p>
+                            <p className="text-xs text-[#475569]">Paling aktif: <span className="font-bold" style={{ color: accent }}>{peakM}</span></p>
                           </div>
                         </div>
                         {medal ? (
@@ -3210,13 +2788,13 @@ export default function App() {
                             {index + 1}
                           </span>
                         ) : (
-                          <span className="text-xs font-bold text-[#94a3b8] shrink-0">#{index + 1}</span>
+                          <span className="text-xs font-bold text-[#64748b] shrink-0">#{index + 1}</span>
                         )}
                       </div>
 
                       <div className="w-full">
                         <div className="flex items-baseline justify-between mb-1.5">
-                          <span className="text-xl font-black text-[#0f172a]">{officer.count} <span className="text-xs font-bold text-[#64748b]">kegiatan</span></span>
+                          <span className="text-xl font-black text-[#0f172a]">{officer.count} <span className="text-xs font-bold text-[#475569]">kegiatan</span></span>
                           <span className="text-xs font-bold" style={{ color: accent }}>{share}%</span>
                         </div>
                         <div className="h-2 w-full rounded-full overflow-hidden" style={{ background: soft }}>
@@ -3231,7 +2809,7 @@ export default function App() {
                   );
                 })}
               </div>
-            </GlassCard>
+            </div>
           </div>
         )}
 
@@ -3243,15 +2821,15 @@ export default function App() {
           const Icon = page.icon;
           return (
             <div className="max-w-2xl mx-auto py-8 page-transition">
-              <GlassCard className="invo-card p-6 sm:p-10 text-center">
-                <div className="w-16 h-16 bg-[#eff6ff] text-[#2563eb] rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <div className="p-6 sm:p-10 text-center">
+                <div className="w-16 h-16 bg-[#eff6ff] text-[#1d4ed8] rounded-2xl flex items-center justify-center mx-auto mb-4">
                   <Icon className="w-8 h-8" aria-hidden="true" />
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 bg-[#fef3c7] text-[#92400e] rounded-full mb-3">
                   <Wrench className="w-3.5 h-3.5" aria-hidden="true" /> Dalam pengembangan
                 </span>
                 <h3 className="text-xl sm:text-2xl font-black text-[#0f172a]">{page.heading}</h3>
-                <p className="text-sm text-[#64748b] mt-2 max-w-sm mx-auto leading-relaxed">{page.body}</p>
+                <p className="text-sm text-[#475569] mt-2 max-w-sm mx-auto leading-relaxed">{page.body}</p>
                 <button
                   type="button"
                   onClick={goBack}
@@ -3260,7 +2838,7 @@ export default function App() {
                   <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                   <span>Kembali</span>
                 </button>
-              </GlassCard>
+              </div>
             </div>
           );
         })()}
@@ -3272,42 +2850,26 @@ export default function App() {
           const editions = gryaData.edisi || [];
           return (
             <div className="space-y-4 page-transition">
-              <GlassCard className="invo-card p-5 sm:p-6">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={goBack}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#475569] bg-[#f1f5f9] hover:bg-[#e2e8f0] rounded-full border border-[#cbd5e1] transition-colors cursor-pointer select-none shrink-0"
-                      title="Kembali"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Kembali</span>
-                    </button>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">Majalah GRYA</h2>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-xs font-bold">
-                          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                          {editions.length} edisi
-                        </span>
-                      </div>
-                      <p className="text-xs sm:text-sm text-[#64748b] mt-0.5">Majalah resmi Kementerian PKP, dibaca online di pkp.go.id</p>
-                    </div>
-                  </div>
-                  <a
-                    href={gryaData.sumber}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="self-start md:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#e2e8f0] text-sm font-bold text-[#0f172a] hover:bg-[#f1f5f9] transition-colors"
-                  >
-                    Buka di pkp.go.id <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </GlassCard>
+              <div className="px-1 sm:px-2 py-2">
+              <PageToolbar
+                onBack={goBack}
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    Majalah GRYA
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-xs font-bold">
+                      <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                      {editions.length} edisi
+                    </span>
+                  </span>
+                }
+                name="Majalah GRYA"
+                subtitle="Majalah resmi Kementerian PKP"
+                actions={[[{ label: 'Buka di pkp.go.id', href: gryaData.sumber, target: '_blank' }]]}
+              />
+            </div>
 
               {editions.length === 0 ? (
-                <GlassCard className="invo-card p-10 text-center text-sm text-[#64748b]">Belum ada edisi yang tersinkron.</GlassCard>
+                <div className="py-10 px-4 text-center text-sm text-[#475569]">Belum ada edisi yang tersinkron.</div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {editions.map(ed => {
@@ -3334,7 +2896,7 @@ export default function App() {
                         <div className="p-5 flex flex-col gap-3 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#dbeafe] text-[#1e40af]">Edisi {ed.edisi ? ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][ed.edisi] || ed.edisi : '-'}</span>
-                            <span className="text-xs font-semibold text-[#64748b]">{ed.tahun}</span>
+                            <span className="text-xs font-semibold text-[#475569]">{ed.tahun}</span>
                           </div>
                           <h3 className="text-2xl font-black text-[#0f172a] leading-tight">{ed.judul}</h3>
                           <a
@@ -3362,48 +2924,22 @@ export default function App() {
           <div className="space-y-4 page-transition">
             
             {/* Top Card: Filter Bar, Year Selector, Search & Statistics */}
-            <GlassCard className="invo-card p-4 sm:p-6 rounded-2xl border border-[#e2e8f0] bg-white shadow-xs">
+            <div className="px-1 sm:px-2 py-2">
               
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#e2e8f0]">
-                <div className="flex items-center gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] tracking-tight">
-                        Berita & rilis pers
-                      </h2>
-                    </div>
-                    <p className="text-[11px] font-sans text-[#64748b]">
-                      Arsip rilis resmi dari pkp.go.id
-                    </p>
-                  </div>
-                </div>
-
-                {/* Year Switcher Pills */}
-                <div className="flex items-center gap-1 bg-[#ffffff] p-1 rounded-full self-start md:self-auto border border-[#e2e8f0]">
-                  {['2026', '2025', '2024', 'all'].map(year => {
-                    const isSelected = selectedNewsYear === year;
-                    const label = year === 'all' ? 'Semua Tahun' : year;
-
-                    return (
-                      <button
-                        key={year}
-                        type="button"
-                        onClick={() => {
-                          setSelectedNewsYear(year);
-                          setNewsLimit(30);
-                        }}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-sans transition-all duration-150 cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#dbeafe] text-[#1e40af] shadow-xs font-bold'
-                            : 'text-[#64748b] hover:text-[#0f172a] hover:bg-white/60 font-medium'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <PageToolbar
+                title="Berita & rilis pers"
+                subtitle="Arsip rilis resmi dari pkp.go.id"
+                actions={[
+                  <SegmentedControl
+                    size="lg"
+                    className="glass-years"
+                    aria-label="Tahun rilis"
+                    value={selectedNewsYear}
+                    onValueChange={(year) => { setSelectedNewsYear(year); setNewsLimit(NEWS_PAGE); }}
+                    items={NEWS_YEARS}
+                  />,
+                ]}
+              />
 
               {/* Compact stats */}
               <div className="flex flex-wrap items-center gap-2 py-4">
@@ -3430,78 +2966,26 @@ export default function App() {
                     aria-label="Cari rilis berita"
                     placeholder="Cari topik, kata kunci, nama menteri, daerah…"
                     value={newsSearch}
-                    onValueChange={(v) => { setNewsSearch(v); setNewsLimit(30); }}
+                    onValueChange={(v) => { setNewsSearch(v); setNewsLimit(NEWS_PAGE); }}
                   />
                 </div>
 
-                {/* Custom Sort Popover */}
-                <div className="relative shrink-0" ref={newsSortPickerRef}>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-sans text-xs text-[#64748b] hidden sm:inline">Urutkan:</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsNewsSortPickerOpen(!isNewsSortPickerOpen)}
-                      className="bg-white hover:bg-[#ffffff] border border-[#e2e8f0] rounded-full px-3.5 py-2 text-xs font-sans font-semibold text-[#0f172a] flex items-center justify-between gap-2 shadow-xs transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        {newsSort === 'newest' && <Clock className="w-3.5 h-3.5 text-[#64748b]" />}
-                        {newsSort === 'popular' && <Flame className="w-3.5 h-3.5 text-[#ef4444]" />}
-                        {newsSort === 'oldest' && <RotateCcw className="w-3.5 h-3.5 text-[#0f172a]" />}
-                        <span>
-                          {newsSort === 'newest' ? 'Terbaru' : newsSort === 'popular' ? 'Terpopuler' : 'Terlama'}
-                        </span>
-                      </div>
-                      <ChevronDown className={`w-3.5 h-3.5 text-[#64748b] shrink-0 transition-transform duration-200 ${isNewsSortPickerOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                  </div>
-
-                  {isNewsSortPickerOpen && (
-                    <div className="absolute right-0 mt-1.5 w-64 bg-white rounded-2xl border border-[#e2e8f0] p-2 z-30 shadow-xs popover-motion origin-top-right">
-                      <div className="px-2.5 py-1.5 font-heading font-bold text-[10px] text-[#64748b] uppercase tracking-wider border-b border-[#e2e8f0] mb-1">
-                        Urutan Tampilan Berita
-                      </div>
-                      <div className="space-y-0.5">
-                        {[
-                          { id: 'newest', label: 'Terbaru', desc: 'Sesuai tanggal tayang rilis berita', icon: Clock },
-                          { id: 'popular', label: 'Terpopuler', desc: 'Jumlah pembaca artikel terbanyak', icon: Flame },
-                          { id: 'oldest', label: 'Terlama', desc: 'Mulai dari awal tahun rilis', icon: RotateCcw }
-                        ].map(opt => {
-                          const isSelected = newsSort === opt.id;
-                          const IconComp = opt.icon;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => {
-                                setNewsSort(opt.id);
-                                setIsNewsSortPickerOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-2xl text-xs transition-colors text-left cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-[#f1f5f9] text-[#64748b] border-[#64748b] font-bold'
-                                  : 'hover:bg-[#ffffff] text-[#0f172a] border-transparent font-medium'
-                              }`}
-                            >
-                              <div className="flex items-start gap-2">
-                                <IconComp className="w-4 h-4 mt-0.5 shrink-0" />
-                                <div>
-                                  <div className="font-heading font-bold text-xs">{opt.label}</div>
-                                  <div className={`text-[10px] font-sans ${isSelected ? 'text-[#64748b]/80' : 'text-[#64748b]'}`}>{opt.desc}</div>
-                                </div>
-                              </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-[#64748b] shrink-0 ml-2" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <FilterCombo
+                  label="Urutkan berita"
+                  className="glass-combo-news-sort"
+                  value={newsSort}
+                  items={[
+                    { value: 'newest', label: 'Terbaru' },
+                    { value: 'popular', label: 'Terpopuler' },
+                    { value: 'oldest', label: 'Terlama' },
+                  ]}
+                  onChange={(v) => setNewsSort(v || 'newest')}
+                />
               </div>
 
               {/* Popular Topic Chips */}
               <div className="flex items-center gap-2 flex-wrap mt-4 text-xs">
-                <span className="text-[#64748b] font-bold text-xs">Topik populer:</span>
+                <span className="text-[#475569] font-bold text-xs">Topik populer:</span>
                 {['Rusun', 'BSPS', 'Maruarar', 'Fahri Hamzah', 'KPP', 'Wisma Atlet', 'BPS', 'Bencana', 'Jakarta'].map((chip, i) => {
                   const c = [['#1e40af','#dbeafe'],['#334155','#f1f5f9'],['#92400e','#fef3c7']][i % 3];
                   const active = newsSearch === chip;
@@ -3509,7 +2993,7 @@ export default function App() {
                     <button
                       key={chip}
                       type="button"
-                      onClick={() => { setNewsSearch(active ? '' : chip); setNewsLimit(30); }}
+                      onClick={() => { setNewsSearch(active ? '' : chip); setNewsLimit(NEWS_PAGE); }}
                       className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-transform cursor-pointer hover:-translate-y-0.5 ${active ? 'ring-2 ring-offset-1' : ''}`}
                       style={{ color: c[0], background: c[1], '--tw-ring-color': c[0] }}
                     >
@@ -3520,21 +3004,21 @@ export default function App() {
                 {newsSearch && (
                   <button
                     onClick={() => setNewsSearch('')}
-                    className="font-sans text-xs text-[#64748b] hover:underline font-bold ml-1 cursor-pointer"
+                    className="font-sans text-xs text-[#475569] hover:underline font-bold ml-1 cursor-pointer"
                   >
                     Hapus Filter
                   </button>
                 )}
               </div>
 
-            </GlassCard>
+            </div>
 
             {/* News Feed — Majalah layout */}
             {displayedNews.length === 0 ? (
-              <GlassCard className="invo-card p-10 text-center space-y-2">
-                <BookOpen className="w-8 h-8 text-[#94a3b8] mx-auto" aria-hidden="true" />
+              <div className="py-10 px-4 text-center space-y-2">
+                <BookOpen className="w-8 h-8 text-[#64748b] mx-auto" aria-hidden="true" />
                 <h4 className="font-bold text-base text-[#0f172a]">Tidak ada rilis yang cocok</h4>
-                <p className="text-sm text-[#64748b] max-w-sm mx-auto">Coba kata kunci lain atau pilih tahun yang berbeda.</p>
+                <p className="text-sm text-[#475569] max-w-sm mx-auto">Coba kata kunci lain atau pilih tahun yang berbeda.</p>
                 <div className="pt-2">
                   <button
                     type="button"
@@ -3544,7 +3028,7 @@ export default function App() {
                     Reset filter
                   </button>
                 </div>
-              </GlassCard>
+              </div>
             ) : (
               <div className="space-y-5">
                 {showNewsHero && (
@@ -3554,7 +3038,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSelectedNewsDetail(newsHero.top)}
-                        className="lg:col-span-3 relative overflow-hidden text-left rounded-[24px] p-6 sm:p-8 flex flex-col justify-between gap-5 cursor-pointer group transition-transform hover:-translate-y-0.5"
+                        className="glass-sheen lg:col-span-3 relative overflow-hidden text-left rounded-[24px] p-6 sm:p-8 flex flex-col justify-between gap-5 cursor-pointer group transition-transform hover:-translate-y-0.5"
                         style={{ backgroundImage: 'linear-gradient(135deg, #1e3a8a, #2563eb)' }}
                       >
                         <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10" aria-hidden="true" />
@@ -3596,7 +3080,7 @@ export default function App() {
                             key={item.id}
                             type="button"
                             onClick={() => setSelectedNewsDetail(item)}
-                            className="text-left rounded-[24px] p-5 flex flex-col justify-between gap-3 cursor-pointer group transition-transform hover:-translate-y-0.5"
+                            className="glass-sheen text-left rounded-[24px] p-5 flex flex-col justify-between gap-3 cursor-pointer group transition-transform hover:-translate-y-0.5"
                             style={{ backgroundImage: tone.bg }}
                           >
                             <div className="space-y-2">
@@ -3624,7 +3108,7 @@ export default function App() {
                     <h3 className="font-extrabold text-base text-[#0f172a]">
                       {newsSearch.trim() ? `Hasil pencarian "${newsSearch.trim()}"` : 'Semua rilis'}
                     </h3>
-                    <span className="text-xs text-[#64748b]">{filteredNews.length.toLocaleString('id-ID')} rilis</span>
+                    <span className="text-xs text-[#475569]">{filteredNews.length.toLocaleString('id-ID')} rilis</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {newsGridItems.map((item, i) => {
@@ -3655,7 +3139,7 @@ export default function App() {
                             {item.judul}
                           </h4>
                           {item.ringkasan && (
-                            <p className="text-[13px] text-[#64748b] leading-relaxed line-clamp-2">{item.ringkasan}</p>
+                            <p className="text-[13px] text-[#475569] leading-relaxed line-clamp-2">{item.ringkasan}</p>
                           )}
                           <div className="mt-auto pt-2 flex items-center gap-3">
                             <div className="flex-1">
@@ -3664,7 +3148,7 @@ export default function App() {
                                   <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                                   {(item.pembaca || 0).toLocaleString('id-ID')} pembaca
                                 </span>
-                                {item.lokasi && <span className="text-[#94a3b8] capitalize truncate max-w-[45%]">{item.lokasi.toLowerCase()}</span>}
+                                {item.lokasi && <span className="text-[#64748b] capitalize truncate max-w-[45%]">{item.lokasi.toLowerCase()}</span>}
                               </div>
                               <div className="h-1.5 rounded-full overflow-hidden" style={{ background: soft }}>
                                 <div className="h-full rounded-full" style={{ width: `${pct}%`, background: ink, opacity: 0.45 }} />
@@ -3674,7 +3158,7 @@ export default function App() {
                               type="button"
                               onClick={(e) => { e.stopPropagation(); copyNewsWA(item); }}
                               className={`w-9 h-9 shrink-0 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer ${
-                                newsCopyStatus[item.id] ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#64748b] hover:bg-[#dbeafe] hover:text-[#1e40af]'
+                                newsCopyStatus[item.id] ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#f1f5f9] text-[#475569] hover:bg-[#dbeafe] hover:text-[#1e40af]'
                               }`}
                               aria-label={`Salin rilis "${item.judul}" untuk WhatsApp`}
                               title="Salin untuk WhatsApp"
@@ -3723,7 +3207,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-label={`Detail Kegiatan Nomor ${cleanNomor(selectedDetailItem.nomor)}: ${selectedDetailItem.kegiatan}`}
-            className="relative w-full max-w-[480px] bg-white h-full shadow-xs border-l border-[#e2e8f0] flex flex-col z-10 drawer-slide-in overflow-hidden rounded-l-2xl"
+            className="relative w-full max-w-[480px] glass-drawer h-full flex flex-col z-10 drawer-slide-in overflow-hidden rounded-l-2xl"
           >
             
             {/* Header with Back button */}
@@ -3732,13 +3216,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectedDetailItem(null)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-sans font-semibold text-[#64748b] bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] transition-colors cursor-pointer select-none"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-sans font-semibold text-[#475569] bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] transition-colors cursor-pointer select-none"
                   title="Kembali"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Kembali</span>
                 </button>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#64748b] text-xs font-heading font-black">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-heading font-black">
                   #{cleanNomor(selectedDetailItem.nomor)}
                 </span>
                 <h3 className="text-sm font-heading font-bold text-[#0f172a] truncate">
@@ -3749,7 +3233,7 @@ export default function App() {
                 type="button"
                 aria-label="Tutup panel detail kegiatan"
                 onClick={() => setSelectedDetailItem(null)}
-                className="p-1.5 text-[#64748b] hover:text-[#0f172a] hover:bg-white rounded-full transition-colors cursor-pointer"
+                className="p-1.5 text-[#475569] hover:text-[#0f172a] hover:bg-white rounded-full transition-colors cursor-pointer"
                 title="Tutup (Esc)"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -3762,7 +3246,7 @@ export default function App() {
               {/* Tanggal & Lokasi */}
               <div className="grid grid-cols-2 gap-3 p-4 bg-[#ffffff] rounded-2xl border border-[#e2e8f0]">
                 <div>
-                  <span className="text-[11px] font-sans font-bold text-[#64748b] uppercase tracking-wider block mb-0.5">
+                  <span className="text-xs font-sans font-bold text-[#475569] uppercase tracking-wider block mb-0.5">
                     Tanggal Kegiatan
                   </span>
                   <span className="font-sans font-bold text-xs text-[#0f172a]">
@@ -3770,7 +3254,7 @@ export default function App() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-[11px] font-sans font-bold text-[#64748b] uppercase tracking-wider block mb-0.5">
+                  <span className="text-xs font-sans font-bold text-[#475569] uppercase tracking-wider block mb-0.5">
                     Wilayah / Provinsi
                   </span>
                   <span className="font-sans font-bold text-xs text-[#0f172a]">
@@ -3781,15 +3265,15 @@ export default function App() {
 
               {/* Nama Kegiatan */}
               <div>
-                <span className="text-[11px] font-sans font-bold text-[#64748b] uppercase tracking-wider block mb-1">
+                <span className="text-xs font-sans font-bold text-[#475569] uppercase tracking-wider block mb-1">
                   Nama Agenda / Kegiatan
                 </span>
                 <h4 className="text-sm sm:text-base font-heading font-bold text-[#0f172a] leading-snug">
                   {selectedDetailItem.kegiatan}
                 </h4>
                 {selectedDetailItem.lokasi && (
-                  <p className="font-sans text-xs text-[#64748b] mt-1.5 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                  <p className="font-sans text-xs text-[#475569] mt-1.5 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#475569] shrink-0" />
                     <span>{selectedDetailItem.lokasi}</span>
                   </p>
                 )}
@@ -3799,22 +3283,22 @@ export default function App() {
               <div className="p-4 rounded-2xl border border-[#e2e8f0] bg-white space-y-2 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-heading font-bold text-xs text-[#0f172a]">
-                    <Newspaper className="w-4 h-4 text-[#64748b]" />
+                    <Newspaper className="w-4 h-4 text-[#475569]" />
                     <span>Publikasi Berita</span>
                   </div>
                   {selectedDetailItem.ada_berita && selectedDetailItem.link_berita ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans font-bold bg-[#eff6ff] text-[#216950] border border-[#bfdbfe]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans font-bold bg-[#eff6ff] text-[#216950] border border-[#bfdbfe]">
                       <CheckCircle2 className="w-3 h-3 text-[#216950]" />
                       <span>Tercantum</span>
                     </span>
                   ) : selectedDetailItem.ada_berita ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-[#fef7ef] text-[#a65a12] border border-[#fcdbb8]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-[#fef7ef] text-[#a65a12] border border-[#fcdbb8]">
                       <AlertCircle className="w-3 h-3 text-[#a65a12]" />
                       <span>Perlu Cek</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans text-[#64748b] bg-transparent">
-                      <Minus className="w-3 h-3 text-[#64748b]" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans text-[#475569] bg-transparent">
+                      <Minus className="w-3 h-3 text-[#475569]" />
                       <span>Belum Ada</span>
                     </span>
                   )}
@@ -3831,7 +3315,7 @@ export default function App() {
                     href={selectedDetailItem.link_berita}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#64748b] hover:underline"
+                    className="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#475569] hover:underline"
                   >
                     <span>Buka Rilis Resmi di pkp.go.id</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -3843,12 +3327,12 @@ export default function App() {
               <div className="p-4 rounded-2xl border border-[#e2e8f0] bg-white space-y-2 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-heading font-bold text-xs text-[#0f172a]">
-                    <Video className="w-4 h-4 text-[#64748b]" />
+                    <Video className="w-4 h-4 text-[#475569]" />
                     <span>Publikasi Video Liputan</span>
                   </div>
                   {selectedDetailItem.ada_video && (selectedDetailItem.link_video || (selectedDetailItem.link_videos && selectedDetailItem.link_videos.length > 0)) ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans font-bold bg-[#f1f5f9] text-[#64748b] border border-[#cbd5e1]">
-                      <CheckCircle2 className="w-3 h-3 text-[#64748b]" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans font-bold bg-[#f1f5f9] text-[#475569] border border-[#cbd5e1]">
+                      <CheckCircle2 className="w-3 h-3 text-[#475569]" />
                       <span>
                         {selectedDetailItem.link_videos && selectedDetailItem.link_videos.length > 1
                           ? `${selectedDetailItem.link_videos.length} Video`
@@ -3856,13 +3340,13 @@ export default function App() {
                       </span>
                     </span>
                   ) : selectedDetailItem.ada_video ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans font-semibold bg-[#fef7ef] text-[#a65a12] border border-[#fcdbb8]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans font-semibold bg-[#fef7ef] text-[#a65a12] border border-[#fcdbb8]">
                       <AlertCircle className="w-3 h-3 text-[#a65a12]" />
                       <span>Perlu Cek</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-sans text-[#64748b] bg-transparent">
-                      <Minus className="w-3 h-3 text-[#64748b]" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-sans text-[#475569] bg-transparent">
+                      <Minus className="w-3 h-3 text-[#475569]" />
                       <span>Belum Ada</span>
                     </span>
                   )}
@@ -3876,10 +3360,10 @@ export default function App() {
                         href={vUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#ffffff] hover:bg-[#f1f5f9] border border-[#e2e8f0] hover:border-[#cbd5e1] text-[#64748b] font-sans font-semibold text-xs transition-colors"
+                        className="flex items-center justify-between p-2.5 rounded-2xl bg-[#ffffff] hover:bg-[#f1f5f9] border border-[#e2e8f0] hover:border-[#cbd5e1] text-[#475569] font-sans font-semibold text-xs transition-colors"
                       >
                         <span className="flex items-center gap-2 truncate">
-                          <Video className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                          <Video className="w-3.5 h-3.5 text-[#475569] shrink-0" />
                           <span>Tautan Video {idx + 1}</span>
                         </span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" />
@@ -3891,7 +3375,7 @@ export default function App() {
                     href={selectedDetailItem.link_video || selectedDetailItem.link_videos[0]}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#64748b] hover:underline"
+                    className="inline-flex items-center gap-1.5 font-sans text-xs font-bold text-[#475569] hover:underline"
                   >
                     <span>Buka Tautan Video</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -3901,7 +3385,7 @@ export default function App() {
 
               {/* Daftar Petugas */}
               <div>
-                <span className="text-[11px] font-sans font-bold text-[#64748b] uppercase tracking-wider block mb-2">
+                <span className="text-xs font-sans font-bold text-[#475569] uppercase tracking-wider block mb-2">
                   Petugas Liputan yang Bertugas
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -3915,7 +3399,7 @@ export default function App() {
                       </span>
                     ))
                   ) : (
-                    <span className="font-sans text-[#64748b] italic text-xs">Petugas belum tercatat</span>
+                    <span className="font-sans text-[#475569] italic text-xs">Petugas belum tercatat</span>
                   )}
                 </div>
               </div>
@@ -3975,7 +3459,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-label={`Detail Rilis Berita: ${selectedNewsDetail.judul}`}
-            className="relative w-full max-w-[560px] bg-white h-full shadow-xs border-l border-[#e2e8f0] flex flex-col z-10 drawer-slide-in overflow-hidden rounded-l-2xl"
+            className="relative w-full max-w-[560px] glass-drawer h-full flex flex-col z-10 drawer-slide-in overflow-hidden rounded-l-2xl"
           >
             
             {/* Header with Back button */}
@@ -3984,13 +3468,13 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectedNewsDetail(null)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-sans font-semibold text-[#64748b] bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] transition-colors cursor-pointer select-none"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-sans font-semibold text-[#475569] bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] transition-colors cursor-pointer select-none"
                   title="Kembali"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Kembali</span>
                 </button>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#64748b] text-xs font-heading font-black">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-xs font-heading font-black">
                   {selectedNewsDetail.tahun}
                 </span>
                 <h3 className="text-sm font-heading font-bold text-[#0f172a] truncate">
@@ -4001,7 +3485,7 @@ export default function App() {
                 type="button"
                 aria-label="Tutup panel detail berita"
                 onClick={() => setSelectedNewsDetail(null)}
-                className="p-1.5 text-[#64748b] hover:text-[#0f172a] hover:bg-white rounded-full transition-colors cursor-pointer"
+                className="p-1.5 text-[#475569] hover:text-[#0f172a] hover:bg-white rounded-full transition-colors cursor-pointer"
                 title="Tutup (Esc)"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -4014,12 +3498,12 @@ export default function App() {
               {/* Meta Stats Pill */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 font-sans text-xs text-[#0f172a] bg-[#ffffff] border border-[#e2e8f0] px-3 py-1 rounded-full">
-                  <Calendar className="w-3.5 h-3.5 text-[#64748b]" />
+                  <Calendar className="w-3.5 h-3.5 text-[#475569]" />
                   {selectedNewsDetail.tanggal_formatted}
                 </span>
                 {selectedNewsDetail.lokasi && (
                   <span className="inline-flex items-center gap-1 font-sans text-xs text-[#0f172a] bg-[#ffffff] border border-[#e2e8f0] px-3 py-1 rounded-full">
-                    <MapPin className="w-3.5 h-3.5 text-[#64748b]" />
+                    <MapPin className="w-3.5 h-3.5 text-[#475569]" />
                     {selectedNewsDetail.lokasi}
                   </span>
                 )}
@@ -4039,7 +3523,7 @@ export default function App() {
               {/* Ringkasan / Lead paragraph */}
               {selectedNewsDetail.ringkasan && (
                 <div className="p-4 sm:p-5 rounded-2xl bg-[#eff6ff] text-[#1e3a8a] text-[15px] leading-[1.75]">
-                  <span className="text-xs font-extrabold text-[#2563eb] block mb-1.5">
+                  <span className="text-xs font-extrabold text-[#1d4ed8] block mb-1.5">
                     Ringkasan
                   </span>
                   {selectedNewsDetail.ringkasan}
@@ -4048,7 +3532,7 @@ export default function App() {
 
               {/* Full Body Article */}
               <div className="pt-2 text-[#0f172a]">
-                <span className="text-xs font-bold text-[#64748b] block mb-3">
+                <span className="text-xs font-bold text-[#475569] block mb-3">
                   Isi rilis lengkap
                 </span>
                 {toParagraphs(selectedNewsDetail.isi_lengkap || selectedNewsDetail.ringkasan || 'Isi rilis dapat dibaca langsung pada tautan resmi.')
@@ -4066,7 +3550,7 @@ export default function App() {
                     href={selectedNewsDetail.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-[#64748b] font-sans font-bold hover:underline text-xs"
+                    className="inline-flex items-center gap-1.5 text-[#475569] font-sans font-bold hover:underline text-xs"
                   >
                     <span>Buka Rilis Resmi di pkp.go.id</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -4127,7 +3611,7 @@ export default function App() {
       )}
 
       {/* FOOTER - Uniform branding */}
-      <footer className="py-6 mt-auto text-center font-sans text-xs text-[#64748b] border-t border-[#e2e8f0] bg-white">
+      <footer className="py-6 mt-auto text-center font-sans text-xs text-[#475569] border-t border-[#e2e8f0] bg-white">
         <p>© 2026 Tim Peliputan & Publikasi - Biro Komunikasi Publik Kementerian PKP</p>
       </footer>
 

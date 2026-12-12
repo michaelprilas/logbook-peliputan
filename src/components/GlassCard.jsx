@@ -1,19 +1,21 @@
 import React, { forwardRef } from 'react';
-import { Glass } from 'glisse';
 
 /**
- * A card made of Liquid Glass (glisse `Glass`, frosted "regular" variant).
+ * A glass-looking card, drawn with CSS only (see `.soft-glass`).
+ * Cards sit on a smooth gradient, where a real backdrop blur would look the
+ * same but cost a lot on scroll, so only floating chrome (header, tab bar,
+ * menus, drawers) blurs what's behind it.
  * When it has an onClick it also behaves as a button for keyboard users.
  */
 const GlassCard = forwardRef(function GlassCard(
-  { onClick, onKeyDown, role, tabIndex, variant = 'regular', ...props },
+  { onClick, onKeyDown, role, tabIndex, className = '', ...props },
   ref
 ) {
   const clickable = typeof onClick === 'function';
   return (
-    <Glass
+    <div
       ref={ref}
-      variant={variant}
+      className={`soft-glass ${className}`}
       onClick={onClick}
       role={role ?? (clickable ? 'button' : undefined)}
       tabIndex={tabIndex ?? (clickable ? 0 : undefined)}

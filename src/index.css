@@ -17,11 +17,6 @@
     font-family: 'Nunito', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, sans-serif;
     min-height: 100vh;
     background-color: #f8fafc;
-    background-image:
-      radial-gradient(900px 420px at 0% -5%, rgba(37, 99, 235, 0.16), transparent 65%),
-      radial-gradient(800px 380px at 100% 0%, rgba(245, 158, 11, 0.13), transparent 60%),
-      radial-gradient(700px 400px at 50% 100%, rgba(56, 189, 248, 0.12), transparent 70%);
-    background-attachment: fixed;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -150,7 +145,7 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
 }
 
 .page-transition {
-  animation: pageEntrance 0.15s ease-out forwards;
+  animation: none;
 }
 
 @keyframes fadeInUpSubtle {
@@ -277,12 +272,211 @@ span.rounded-full, a.rounded-full, button.rounded-full, span.rounded-md, span.ro
 
 /* Cards made of Liquid Glass (GlassCard → glisse Glass, "regular").
    A milky tint keeps text readable where the backdrop can't be frosted. */
-.lg-glass.invo-card {
+.invo-card.soft-glass {
   background-color: rgba(255, 255, 255, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -14px rgba(15, 23, 42, 0.22) !important;
 }
-.lg-glass.invo-card-hover:hover {
+.invo-card-hover.soft-glass:hover {
   background-color: rgba(255, 255, 255, 0.74);
   border-color: rgba(255, 255, 255, 0.9);
+}
+
+/* Glass combo boxes (glisse Combobox) */
+.lg-combobox.glass-combo {
+  max-width: none;
+  min-width: 0;
+}
+.lg-combobox.glass-combo input {
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.lg-combobox.glass-combo input::placeholder {
+  color: #0f172a;
+  opacity: 1;
+}
+.lg-combobox.glass-combo.is-active .lg-input {
+  box-shadow: 0 0 0 2px #2563eb;
+}
+.lg-combobox.glass-combo-sort {
+  width: 280px;
+  max-width: 100%;
+}
+.lg-combobox.glass-combo-news-sort {
+  width: 170px;
+  flex: none;
+}
+/* The list of options: frosted enough to stay readable */
+.lg-combobox-card .lg-menu-surface.lg-glass {
+  --lg-blur: 28px;
+  background-color: rgba(255, 255, 255, 0.82);
+}
+.lg-combobox-card {
+  min-width: 220px;
+}
+/* A card holding an open popover (calendar month picker) sits above its neighbours */
+.invo-card.soft-glass:has(.popover-motion) {
+  z-index: 30;
+}
+
+/* ------------------------------------------------------------- */
+/* Glass polish                                                   */
+/* ------------------------------------------------------------- */
+.invo-card.soft-glass {
+  background-color: rgba(255, 255, 255, 0.60);
+  border: 1px solid rgba(255, 255, 255, 0.90);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(15, 23, 42, 0.05), 0 16px 36px -18px rgba(15, 23, 42, 0.28) !important;
+}
+.app-header {
+  background-color: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.06), 0 8px 24px -18px rgba(15, 23, 42, 0.35);
+}
+.glass-drawer {
+  background-color: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  border-left: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: -24px 0 48px -24px rgba(15, 23, 42, 0.35);
+}
+/* Light catching the top edge of the coloured tiles */
+.glass-sheen {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 14px 30px -18px rgba(15, 23, 42, 0.45);
+}
+.rekap-table thead {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* Table chips and links are comfortably clickable */
+.rekap-table tbody button,
+.rekap-table tbody a {
+  min-height: 26px;
+}
+
+/* Page headers (glisse Toolbar) */
+.page-toolbar {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+.page-toolbar .lg-toolbar-title-text {
+  font-size: inherit;
+}
+.page-toolbar .lg-toolbar-subtitle {
+  font-size: 12px;
+  color: #475569;
+}
+.page-toolbar .lg-toolbar-item {
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.page-toolbar .lg-toolbar-item[aria-pressed="true"] {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+/* 44px touch targets on phones and tablets */
+@media (max-width: 1023px) {
+  .page-toolbar .lg-toolbar-group.lg-glass {
+    height: 44px;
+    border-radius: 22px;
+  }
+  .page-toolbar .lg-toolbar-item {
+    height: 36px;
+    min-width: 40px;
+    border-radius: 18px;
+  }
+  .page-toolbar .lg-toolbar-item:only-of-type {
+    height: 44px;
+    min-width: 44px;
+    border-radius: 22px;
+  }
+}
+
+/* The coloured backdrop is one still layer, so scrolling doesn't repaint it */
+body {
+  isolation: isolate;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+    background-image:
+      radial-gradient(700px 480px at 4% 6%, rgba(37, 99, 235, 0.24), transparent 68%),
+      radial-gradient(640px 420px at 96% 2%, rgba(245, 158, 11, 0.20), transparent 66%),
+      radial-gradient(620px 480px at 88% 62%, rgba(14, 165, 233, 0.20), transparent 66%),
+      radial-gradient(700px 520px at 10% 78%, rgba(20, 184, 166, 0.16), transparent 66%),
+      radial-gradient(900px 520px at 50% 108%, rgba(37, 99, 235, 0.16), transparent 70%);
+}
+/* No blur on the sticky table head: nearly opaque is enough */
+.rekap-table thead {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* z-index for cards holding an open popover needs a positioned box */
+.invo-card.soft-glass {
+  position: relative;
+}
+
+/* Glass inside the page doesn't blur: it sits on a still gradient, and a live
+   blur changes looks while the page is being swapped */
+main .lg-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.glass-years {
+  --lg-tab-width: 72px;
+}
+@media (max-width: 420px) {
+  .glass-years {
+    --lg-tab-width: calc((100vw - 56px) / 4);
+  }
+}
+
+/* A lone button keeps its round shape. glisse's `:only-child` rule stops matching
+   when it adds a hidden copy of the group beside the button, about half a second
+   after mounting, which made the back button flash into an oval. */
+.lg-toolbar-item:only-of-type {
+  height: 36px;
+  margin-inline: -4px;
+  border-radius: 18px;
+}
+.lg-toolbar-item:only-of-type:not([aria-label]) {
+  padding-inline: 14px;
+}
+@media (max-width: 1023px) {
+  .page-toolbar .lg-toolbar-item:only-of-type {
+    height: 44px;
+    border-radius: 22px;
+  }
+}
+
+/* Phone tab bar: glisse draws 26px icons over 10px labels; balance them */
+.lg-tab-bar.glass-tabbar .lg-tab-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+.lg-tab-bar.glass-tabbar[data-icons] :is(.lg-tab, .lg-tab-copy) {
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+}
+/* Header buttons on phones: same icon size for sync and menu */
+@media (max-width: 1023px) {
+  .app-header .glass-more .lg-menu-glyph > svg,
+  .app-header button[aria-label^="Sinkronkan"] > svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.app-header .glass-more button svg {
+  width: 18px;
+  height: 18px;
 }
