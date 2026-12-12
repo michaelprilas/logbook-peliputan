@@ -18,6 +18,25 @@ TMP_FILE = '/tmp/sheet_sync.xlsx'
 base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET_JSON = os.path.join(base_dir, 'src', 'data', 'activities.json')
 
+NS = {'ns': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+REL_ID = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+RELATIONSHIP = '{http://schemas.openxmlformats.org/package/2006/relationships}Relationship'
+# Column headings the Database tab must have; anything else means the wrong tab
+EXPECTED_HEADER = ['Nomor', 'Tanggal', 'Kegiatan']
+
+
+def sheet_path(z, name):
+    """Path inside the xlsx of the tab called `name` (tab order doesn't matter)."""
+    workbook = ET.fromstring(z.read('xl/workbook.xml'))
+    rels = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+    targets = {r.get('Id'): r.get('Target') for r in rels.findall(RELATIONSHIP)}
+    for sheet in workbook.findall('ns:sheets/ns:sheet', NS):
+        if sheet.get('name', '').strip().lower() == name.lower():
+            target = targets[sheet.get(REL_ID)].lstrip('/')
+            return target if target.startswith('xl/') else 'xl/' + target
+    raise KeyError(f'Tab "{name}" tidak ditemukan di Google Sheet')
+
+
 print(f"📥 Mengunduh data terbaru dari Google Sheet...")
 urllib.request.urlretrieve(SHEET_URL, TMP_FILE)
 
@@ -26,12 +45,12 @@ with zipfile.ZipFile(TMP_FILE, 'r') as z:
     sst_root = ET.fromstring(z.read('xl/sharedStrings.xml'))
     sst = [''.join(t.text or '' for t in si.findall('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t')) for si in sst_root.findall('{http://schemas.openxmlformats.org/spreadsheetml/2006/main}si')]
     
-    # Read sheet3 (crosscheck) for news headlines
+    # Read the "Crosscheck Berita" tab for news headlines
     news_titles = {}
     try:
-        sheet3 = ET.fromstring(z.read('xl/worksheets/sheet3.xml'))
+        crosscheck = ET.fromstring(z.read(sheet_path(z, 'Crosscheck Berita')))
         ns = {'ns': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-        for r in sheet3.findall('.//ns:row', ns)[1:]:
+        for r in crosscheck.findall('.//ns:row', ns)[1:]:
             row_vals = {}
             for c in r.findall('ns:c', ns):
                 cell_ref = c.attrib.get('r')
@@ -46,30 +65,49 @@ with zipfile.ZipFile(TMP_FILE, 'r') as z:
             judul = row_vals.get('F')
             link = row_vals.get('H')
             if nomor and judul:
+                # this tab stores numbers as "1.0"; the Database tab matches on "1"
+                try:
+                    nomor = str(int(float(nomor)))
+                except ValueError:
+                    pass
                 news_titles[nomor] = {'judul': judul, 'link': link}
     except Exception as e:
         print(f"Peringatan membaca sheet berita: {e}")
 
-    # Read sheet2 (Database)
-    sheet2 = ET.fromstring(z.read('xl/worksheets/sheet2.xml'))
-    ns = {'ns': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
-    
+    # Read the "Database" tab
+    database_path = sheet_path(z, 'Database')
+    database = ET.fromstring(z.read(database_path))
+    ns = NS
+
+    header = []
+    first_row = database.find('.//ns:row', ns)
+    for c in (first_row.findall('ns:c', ns) if first_row is not None else []):
+        v = c.find('ns:v', ns)
+        val = v.text if v is not None else ''
+        if c.get('t') == 's' and val.isdigit():
+            val = sst[int(val)]
+        header.append((val or '').strip())
+    if header[:len(EXPECTED_HEADER)] != EXPECTED_HEADER:
+        raise SystemExit(f'❌ Judul kolom tab "Database" berubah: {header[:8]}. '
+                         'Data lama dipertahankan.')
+
     rels_data = {}
     try:
-        rels_xml = ET.fromstring(z.read('xl/worksheets/_rels/sheet2.xml.rels'))
-        for rel in rels_xml.findall('{http://schemas.openxmlformats.org/package/2006/relationships}Relationship'):
+        folder, filename = database_path.rsplit('/', 1)
+        rels_xml = ET.fromstring(z.read(f'{folder}/_rels/{filename}.rels'))
+        for rel in rels_xml.findall(RELATIONSHIP):
             rels_data[rel.attrib.get('Id')] = rel.attrib.get('Target')
     except Exception:
         pass
-    
+
     hyperlinks = {}
-    for hl in sheet2.findall('.//ns:hyperlink', ns):
+    for hl in database.findall('.//ns:hyperlink', ns):
         r_id = hl.attrib.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id')
         ref = hl.attrib.get('ref')
         if r_id and ref and r_id in rels_data:
             hyperlinks[ref] = rels_data[r_id]
             
-    rows = sheet2.findall('.//ns:row', ns)
+    rows = database.findall('.//ns:row', ns)
     activities = []
     
     for r in rows[1:]:
@@ -83,7 +121,7 @@ with zipfile.ZipFile(TMP_FILE, 'r') as z:
             if t == 's' and val.isdigit():
                 val = sst[int(val)]
             link = hyperlinks.get(cell_ref, '')
-            row_vals[col] = {'val': val.strip(), 'link': link.strip()}
+            row_vals[col] = {'val': (val or '').strip(), 'link': (link or '').strip()}
             
         nomor = row_vals.get('A', {}).get('val', '')
         if not nomor:
@@ -173,6 +211,9 @@ with zipfile.ZipFile(TMP_FILE, 'r') as z:
             'petugas': petugas_list,
             'petugas_raw': petugas_raw
         })
+
+    if not activities:
+        raise SystemExit('❌ Tab "Database" tidak berisi data. Data lama dipertahankan.')
 
     os.makedirs(os.path.dirname(TARGET_JSON), exist_ok=True)
     tmp_json = TARGET_JSON + '.tmp'

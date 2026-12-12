@@ -2927,6 +2927,7 @@ export default function App() {
             <div className="px-1 sm:px-2 py-2">
               
               <PageToolbar
+                onBack={goBack}
                 title="Berita & rilis pers"
                 subtitle="Arsip rilis resmi dari pkp.go.id"
                 actions={[
